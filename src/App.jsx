@@ -1,0 +1,128 @@
+import { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
+import Header from './components/Header.jsx';
+import BottomNav from './components/BottomNav.jsx';
+import BirthdayAlertPopup from './components/BirthdayAlertPopup.jsx';
+import { ToastProvider } from './components/ToastContext.jsx';
+import Login from './pages/Login.jsx';
+import Signup from './pages/Signup.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import Feed from './pages/Feed.jsx';
+import Profile from './pages/Profile.jsx';
+import Connections from './pages/Connections.jsx';
+import Messages from './pages/Messages.jsx';
+import Birthday from './pages/Birthday.jsx';
+import Settings from './pages/Settings.jsx';
+import NotFound from './pages/NotFound.jsx';
+import { getToken, getUser, getDashboardPath } from './utils/auth.js';
+
+function AnimatedMain({ children }) {
+  const location = useLocation();
+  return (
+    <main
+      key={location.pathname}
+      className="mx-2 mt-4 mb-24 sm:mx-3 sm:mt-5 md:mx-4 md:mt-6 lg:mx-6 xl:mx-8 animate-pageEnter"
+    >
+      {children}
+    </main>
+  );
+}
+
+function ProtectedRoute({ children, roles }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const token = getToken();
+  const user = getUser();
+
+  useEffect(() => {
+    if (!token || !user) {
+      navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`);
+    } else if (roles && !roles.includes(user.role)) {
+      navigate(getDashboardPath(user.role));
+    }
+  }, [token, user, roles, location, navigate]);
+
+  if (!token || !user) return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />;
+  if (roles && !roles.includes(user.role)) return <Navigate to={getDashboardPath(user.role)} replace />;
+  return children;
+}
+
+export default function App() {
+  const [isAuth, setIsAuth] = useState(false);
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+    const lenis = new Lenis({
+      autoRaf: true,
+      anchors: true,
+      lerp: 0.16,
+      wheelMultiplier: 1.35,
+      touchMultiplier: 1.4,
+      smoothWheel: true,
+    });
+    return () => lenis.destroy();
+  }, []);
+
+  useEffect(() => {
+    const check = () => {
+      const tok = getToken();
+      const usr = getUser();
+      setIsAuth(!!(tok && usr));
+      setUser(usr);
+    };
+    check();
+    window.addEventListener('authStateChanged', check);
+    return () => window.removeEventListener('authStateChanged', check);
+  }, []);
+
+  if (!isAuth) {
+    return (
+      <ToastProvider>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/" element={<Navigate to="/login" replace />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </ToastProvider>
+    );
+  }
+
+  return (
+    <ToastProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <div
+          data-role={user?.role || 'student'}
+          className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-violet-500 selection:text-white"
+        >
+          <Header user={user} onLogout={() => { setIsAuth(false); setUser(null); }} />
+          <AnimatedMain>
+            <Routes>
+              <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/signup" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Dashboard user={user} /></ProtectedRoute>} />
+              <Route path="/feed" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Feed user={user} /></ProtectedRoute>} />
+              <Route path="/profile/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Profile user={user} /></ProtectedRoute>} />
+              <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
+              <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+              <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+              <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />
+              <Route path="/settings" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Settings user={user} /></ProtectedRoute>} />
+              <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Dashboard user={user} adminView /></ProtectedRoute>} />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </AnimatedMain>
+        <BottomNav user={user} />
+        <BirthdayAlertPopup user={user} />
+      </div>
+    </BrowserRouter>
+    </ToastProvider>
+  );
+}

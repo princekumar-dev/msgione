@@ -1,0 +1,199 @@
+import { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { Mail, Lock, User as UserIcon, Phone, Calendar, Building, GraduationCap, ShieldCheck, ArrowRight } from 'lucide-react';
+import BrandIdentity from '../components/BrandIdentity.jsx';
+import apiClient from '../utils/apiClient.js';
+import { setAuth } from '../utils/auth.js';
+
+const ROLES = [
+  { id: 'student', label: 'Student', icon: GraduationCap },
+  { id: 'faculty', label: 'Faculty', icon: Building },
+  { id: 'alumni', label: 'Alumni', icon: ShieldCheck },
+  { id: 'admin', label: 'Administrator', icon: ShieldCheck },
+];
+
+export default function Signup() {
+  const [form, setForm] = useState({
+    name: '', email: '', password: '', role: 'student',
+    department: '', batch: '', section: '', phoneNumber: '', bio: '', dateOfBirth: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const navigate = useNavigate();
+
+  const roleConfig = {
+    student: { color: 'bg-blue-50 text-blue-700 border-blue-100', icon: GraduationCap },
+    faculty: { color: 'bg-violet-50 text-violet-700 border-violet-100', icon: Building },
+    alumni: { color: 'bg-gold-50 text-gold-700 border-gold-100', icon: ShieldCheck },
+    admin: { color: 'bg-slate-50 text-slate-700 border-slate-100', icon: ShieldCheck },
+  };
+
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiClient.post('/api/auth/signup', {
+        email: form.email,
+        password: form.password,
+        name: form.name,
+        role: form.role,
+        department: form.department,
+        batch: form.batch,
+        section: form.section,
+        phoneNumber: form.phoneNumber,
+        bio: form.bio,
+        dateOfBirth: form.dateOfBirth,
+      });
+      if (res.success) {
+        setAuth(res.token, res.user);
+        navigate('/dashboard');
+      } else {
+        setError(res.error || 'Signup failed');
+      }
+    } catch (err) {
+      setError(err.data?.error || 'Signup failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="relative flex min-h-screen flex-col bg-slate-950 text-slate-900">
+      <div aria-hidden="true" className="fixed inset-0">
+        <img src="/images/campus.webp" alt="" className="h-full w-full object-cover object-center" />
+        <div className="absolute inset-0 bg-slate-950/35" />
+        <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-violet-950/25" />
+      </div>
+
+      <header className="relative z-10 mx-2 mt-2 sm:mx-3 sm:mt-3 md:mx-4 md:mt-4">
+        <BrandIdentity className="brand-header-panel sm:px-4 md:px-6 lg:px-8" />
+      </header>
+
+      <main className="relative z-10 flex flex-1 justify-center px-4 py-6 sm:py-10">
+        <section className="my-auto w-full max-w-xl rounded-3xl border border-white/70 bg-white/90 p-5 shadow-[0_24px_80px_rgba(15,23,42,0.3)] backdrop-blur-2xl sm:p-8">
+          <div className="mb-6 text-center">
+            <h1 className="mb-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Create Account</h1>
+            <p className="text-sm font-medium leading-6 text-slate-600">Join the MSGIONE campus network</p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Full Name</label>
+                <div className="relative">
+                  <UserIcon className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                  <input
+                    name="name" className="input-premium pl-10" placeholder="Arjun Kumar"
+                    value={form.name} onChange={handleChange} required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Email Address</label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                  <input
+                    name="email" type="email" className="input-premium pl-10" placeholder="name@msec.edu.in"
+                    value={form.email} onChange={handleChange} required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Password</label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                  <input
+                    name="password" type="password" className="input-premium pl-10" placeholder="••••••••"
+                    value={form.password} onChange={handleChange} required minLength="6"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Join as</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {ROLES.map(r => {
+                    const { color, icon: Icon } = roleConfig[r.id];
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setForm({ ...form, role: r.id })}
+                        className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl text-sm font-semibold border transition-all duration-200 ${form.role === r.id ? 'bg-violet-600 text-white border-violet-600 shadow-premium' : `${color} hover:bg-violet-50/50 border`}`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        <span>{r.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <input type="hidden" name="role" value={form.role} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Department</label>
+                  <input name="department" className="input-premium" placeholder="CSE" value={form.department} onChange={handleChange} />
+                </div>
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Batch / Year</label>
+                  <input name="batch" className="input-premium" placeholder="2025" value={form.batch} onChange={handleChange} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Phone</label>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input name="phoneNumber" type="tel" className="input-premium pl-10" placeholder="+91 90000 00000" value={form.phoneNumber} onChange={handleChange} />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Date of Birth</label>
+                  <div className="relative">
+                    <Calendar className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input name="dateOfBirth" type="date" className="input-premium pl-10" value={form.dateOfBirth} onChange={handleChange} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Bio (optional)</label>
+                <textarea
+                  name="bio" className="input-premium min-h-[80px] resize-none"
+                  placeholder="Tell us about yourself..."
+                  value={form.bio} onChange={handleChange}
+                />
+              </div>
+
+              {error && (
+                <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 text-red-700 dark:text-red-400 text-sm">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full btn-royal text-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loading ? 'Creating account...' : 'Create Account & Join Network'}
+              </button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-slate-600">
+            Already have an account?{' '}
+            <Link to="/login" className="font-semibold text-violet-700 hover:text-violet-900 hover:underline">Sign in</Link>
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

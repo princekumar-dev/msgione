@@ -1,0 +1,59 @@
+import { Notification } from '../models.js';
+
+export default async function notificationsRouter(req, res) {
+  const path = req.path.replace('/api/notifications', '');
+
+  if (req.method === 'GET' && (path === '' || path === '/')) return getNotifications(req, res);
+  if (req.method === 'GET' && path === '/count') return getCount(req, res);
+  if (req.method === 'PATCH' && path.match(/\/([^\/]+)\/read$/)) return markRead(req, res);
+  if (req.method === 'PATCH' && path === '/read-all') return markAllRead(req, res);
+
+  return res.status(404).json({ success: false, error: 'Notification endpoint not found' });
+}
+
+async function getNotifications(req, res) {
+  try {
+    const { limit = 50, skip = 0 } = req.query || {};
+    const notifications = await Notification.find({ userId: req.user.id })
+      .sort({ createdAt: -1 })
+      .limit(Number(limit))
+      .skip(Number(skip))
+      .lean();
+    return res.json({ success: true, notifications });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to load notifications' });
+  }
+}
+
+async function getCount(req, res) {
+  try {
+    const count = await Notification.countDocuments({ userId: req.user.id, read: false });
+    return res.json({ success: true, unreadCount: count });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to get count' });
+  }
+}
+
+async function markRead(req, res) {
+  try {
+    const match = req.path.match(/\/([^\/]+)\/read$/);
+    const notifId = match?.[1];
+    if (!notifId) return res.status(400).json({ success: false, error: 'Invalid notification ID' });
+    await Notification.findOneAndUpdate(
+      { _id: notifId, userId: req.user.id },
+      { read: true }
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to mark read' });
+  }
+}
+
+async function markAllRead(req, res) {
+  try {
+    await Notification.updateMany({ userId: req.user.id, read: false }, { read: true });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to mark all read' });
+  }
+}

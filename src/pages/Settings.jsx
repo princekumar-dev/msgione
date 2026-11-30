@@ -1,0 +1,448 @@
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  User as UserIcon,
+  Phone,
+  GraduationCap,
+  Building,
+  ShieldCheck,
+  Save,
+  Bell,
+  Camera,
+  MapPin,
+  Award,
+  ExternalLink,
+  Check,
+} from 'lucide-react';
+import apiClient from '../utils/apiClient.js';
+import GlassPanel from '../components/GlassPanel.jsx';
+import { useToast } from '../components/ToastContext.jsx';
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function Settings({ user }) {
+  const { showToast } = useToast();
+  const [form, setForm] = useState(() =>
+    user
+      ? {
+          ...user,
+          dateOfBirth: user.dateOfBirth ? String(user.dateOfBirth).slice(0, 10) : '',
+        }
+      : {}
+  );
+  const [skillsText, setSkillsText] = useState(() =>
+    Array.isArray(user?.skills) ? user.skills.join(', ') : ''
+  );
+  const [city, setCity] = useState(() => user?.location?.city || '');
+  const [country, setCountry] = useState(() => user?.location?.country || '');
+  const [birthdayNotifs, setBirthdayNotifs] = useState(
+    () => localStorage.getItem('msgione_pref_birthday_notifs') !== 'false'
+  );
+  const [emailNotifs, setEmailNotifs] = useState(
+    () => localStorage.getItem('msgione_pref_email_notifs') !== 'false'
+  );
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const photoInputRef = useRef(null);
+  const coverInputRef = useRef(null);
+
+  useEffect(() => {
+    loadProfile();
+  }, []);
+
+  const loadProfile = async () => {
+    try {
+      const res = await apiClient.get('/api/users/me', { cache: false });
+      if (res.success && res.user) {
+        const u = res.user;
+        setForm({
+          ...u,
+          dateOfBirth: u.dateOfBirth ? String(u.dateOfBirth).slice(0, 10) : '',
+        });
+        setSkillsText(Array.isArray(u.skills) ? u.skills.join(', ') : '');
+        setCity(u.location?.city || '');
+        setCountry(u.location?.country || '');
+      }
+    } catch (e) {
+      console.error('Settings load error', e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    setSaved(false);
+  };
+
+  const handlePhotoUpload = async (e, field) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      showToast('Photo must be under 4 MB.', 'error');
+      return;
+    }
+    try {
+      const url = await readFileAsDataUrl(file);
+      setForm((prev) => ({ ...prev, [field]: url }));
+      setSaved(false);
+    } catch {
+      showToast('Could not read image file.', 'error');
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const skills = skillsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const payload = {
+        name: form.name,
+        department: form.department,
+        batch: form.batch,
+        section: form.section,
+        rollNumber: form.rollNumber,
+        employeeId: form.employeeId,
+        graduationYear: form.graduationYear,
+        phoneNumber: form.phoneNumber,
+        bio: form.bio,
+        dateOfBirth: form.dateOfBirth || undefined,
+        profilePhoto: form.profilePhoto,
+        coverPhoto: form.coverPhoto,
+        skills,
+      };
+      if (city.trim() || country.trim()) {
+        payload.location = {
+          ...(form.location || {}),
+          city: city.trim(),
+          country: country.trim(),
+        };
+      }
+
+      const res = await apiClient.put('/api/users/profile', payload);
+      if (res.success) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2500);
+        const stored = JSON.parse(localStorage.getItem('msgione_user') || '{}');
+        localStorage.setItem('msgione_user', JSON.stringify({ ...stored, ...res.user }));
+        window.dispatchEvent(new Event('authStateChanged'));
+        showToast('Profile settings saved!');
+      } else {
+        showToast(res.error || 'Update failed', 'error');
+      }
+    } catch (err) {
+      showToast(err.data?.error || 'Update failed', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const roleConfig = {
+    student: { color: 'bg-blue-50 text-blue-700 border-blue-100', icon: GraduationCap },
+    faculty: { color: 'bg-violet-50 text-violet-700 border-violet-100', icon: Building },
+    alumni: { color: 'bg-amber-50 text-amber-800 border-amber-200', icon: ShieldCheck },
+    admin: { color: 'bg-slate-100 text-slate-700 border-slate-200', icon: ShieldCheck },
+  };
+  const rc = roleConfig[form.role || user?.role || 'student'] || roleConfig.student;
+
+  const initials = (form.name || user?.name || user?.email || 'U')
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[420px]">
+        <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-slate-900" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-5">
+      {/* Page Header */}
+      <GlassPanel padding="p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+              Account Settings
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Customize your MSGI ONE profile, photo, location &amp; notification preferences
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${rc.color}`}>
+              <rc.icon className="h-3.5 w-3.5" /> {getRoleLabel(form.role || user?.role)}
+            </span>
+            <Link
+              to="/profile/self"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              View Profile <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </GlassPanel>
+
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Column: Avatar / Cover Preview & Preferences */}
+        <div className="lg:col-span-4 space-y-5">
+          <GlassPanel padding="p-0 overflow-hidden">
+            <div className="relative h-28">
+              {form.coverPhoto ? (
+                <img src={form.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full royal-gradient" />
+              )}
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-black/55 hover:bg-black/75 text-white text-[11px] font-semibold flex items-center gap-1 backdrop-blur"
+              >
+                <Camera className="h-3 w-3" /> Cover
+              </button>
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => handlePhotoUpload(e, 'coverPhoto')}
+                className="hidden"
+              />
+            </div>
+
+            <div className="px-5 pb-5 -mt-10">
+              <div className="relative inline-block">
+                {form.profilePhoto ? (
+                  <img
+                    src={form.profilePhoto}
+                    alt={form.name}
+                    className="w-20 h-20 rounded-full object-cover border-4 border-white dark:border-slate-900 shadow-lg"
+                  />
+                ) : (
+                  <div className="w-20 h-20 rounded-full bg-slate-900 text-white font-black text-xl flex items-center justify-center border-4 border-white dark:border-slate-900 shadow-lg">
+                    {initials}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-slate-900 text-white border-2 border-white flex items-center justify-center shadow hover:scale-105 transition-transform"
+                  aria-label="Change profile photo"
+                  title="Change profile photo"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handlePhotoUpload(e, 'profilePhoto')}
+                  className="hidden"
+                />
+              </div>
+
+              <h2 className="font-bold text-base text-slate-900 dark:text-white mt-2 truncate">
+                {form.name || 'Campus Member'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{form.email}</p>
+              {(form.department || form.batch) && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {[form.department, form.batch].filter(Boolean).join(' · ')}
+                </p>
+              )}
+            </div>
+          </GlassPanel>
+
+          <GlassPanel padding="p-5 space-y-4">
+            <h2 className="font-bold text-sm flex items-center gap-2 text-slate-900 dark:text-white">
+              <Bell className="h-4 w-4 text-amber-500" /> Preferences
+            </h2>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Birthday Wishes</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Notify when someone wishes you</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={birthdayNotifs}
+                onClick={() => {
+                  const next = !birthdayNotifs;
+                  setBirthdayNotifs(next);
+                  localStorage.setItem('msgione_pref_birthday_notifs', String(next));
+                }}
+                className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
+                  birthdayNotifs ? 'bg-slate-900 dark:bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    birthdayNotifs ? 'translate-x-4' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Email Digests</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Receive campus network updates</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={emailNotifs}
+                onClick={() => {
+                  const next = !emailNotifs;
+                  setEmailNotifs(next);
+                  localStorage.setItem('msgione_pref_email_notifs', String(next));
+                }}
+                className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
+                  emailNotifs ? 'bg-slate-900 dark:bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    emailNotifs ? 'translate-x-4' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </GlassPanel>
+        </div>
+
+        {/* Right Column: Profile Form */}
+        <div className="lg:col-span-8 space-y-5">
+          <GlassPanel padding="p-5 sm:p-6">
+            <h2 className="font-bold text-base mb-5 flex items-center gap-2 text-slate-900 dark:text-white">
+              <UserIcon className="h-4 w-4 text-slate-700 dark:text-slate-300" /> Profile Information
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Full Name</label>
+                <input name="name" className="input-premium text-sm" value={form.name || ''} onChange={handleChange} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Email</label>
+                <input name="email" type="email" className="input-premium text-sm opacity-75" value={form.email || ''} readOnly />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Role</label>
+                <input name="role" className="input-premium text-sm opacity-75 capitalize" value={form.role || ''} readOnly />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Department</label>
+                <input name="department" className="input-premium text-sm" placeholder="CSE" value={form.department || ''} onChange={handleChange} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Batch / Year</label>
+                <input name="batch" className="input-premium text-sm" placeholder="2025" value={form.batch || ''} onChange={handleChange} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Section</label>
+                <input name="section" className="input-premium text-sm" placeholder="A" value={form.section || ''} onChange={handleChange} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Phone</label>
+                <div className="relative">
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input name="phoneNumber" type="tel" className="input-premium pl-10 text-sm" placeholder="+91 90000 00000" value={form.phoneNumber || ''} onChange={handleChange} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Date of Birth</label>
+                <input name="dateOfBirth" type="date" className="input-premium text-sm" value={form.dateOfBirth || ''} onChange={handleChange} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City</label>
+                <div className="relative">
+                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input value={city} onChange={(e) => setCity(e.target.value)} className="input-premium pl-10 text-sm" placeholder="Chennai" />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Skills (comma separated)</label>
+                <div className="relative">
+                  <Award className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    value={skillsText}
+                    onChange={(e) => setSkillsText(e.target.value)}
+                    className="input-premium pl-10 text-sm"
+                    placeholder="React, Node.js, Python, System Design"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Bio</label>
+                <textarea
+                  name="bio"
+                  rows={3}
+                  className="input-premium resize-none text-sm"
+                  placeholder="Tell your campus network about yourself..."
+                  value={form.bio || ''}
+                  onChange={handleChange}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn-royal text-white px-6 py-2.5 text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {saving ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Saving…
+                  </>
+                ) : saved ? (
+                  <>
+                    <Check className="h-4 w-4 text-amber-400" /> Saved
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" /> Save Changes
+                  </>
+                )}
+              </button>
+            </div>
+          </GlassPanel>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function getRoleLabel(role) {
+  const labels = { student: 'Student', faculty: 'Faculty', alumni: 'Alumni', admin: 'Admin' };
+  return labels[role] || role;
+}

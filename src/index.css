@@ -1,0 +1,146 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: auto;
+  }
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased selection:bg-violet-700 selection:text-white;
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', Outfit, system-ui, sans-serif;
+    @apply tracking-tight;
+  }
+}
+
+@layer components {
+  .premium-card {
+    @apply bg-white dark:bg-slate-900 rounded-3xl backdrop-blur-xl border border-white/20 shadow-glass transition-all duration-300 hover:shadow-glass-lg;
+  }
+  .glass-panel {
+    @apply bg-white/70 dark:bg-slate-800/50 rounded-2xl backdrop-blur-lg border border-white/30 shadow-sm;
+  }
+  .brand-header-panel {
+    @apply flex min-h-[72px] w-full items-center gap-2.5 rounded-2xl border bg-white/85 px-3 py-3;
+    border-color: rgba(255, 255, 255, 0.9);
+    border-bottom-color: rgba(181, 139, 48, 0.4);
+    box-shadow: 0 14px 42px rgba(30, 41, 59, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(190%) blur(22px);
+    backdrop-filter: saturate(190%) blur(22px);
+  }
+  .brand-gold-gradient {
+    background: linear-gradient(135deg, #0c2342 0%, #173b68 68%, #b58b30 100%);
+  }
+  .royal-gradient {
+    background: linear-gradient(135deg, #173b68 0%, #0c2342 58%, #07172e 100%);
+  }
+  .birthday-glow {
+    box-shadow: 0 0 30px rgba(181, 139, 48, 0.4), 0 0 60px rgba(12, 35, 66, 0.22);
+    animation: pulse-glow 3s ease-in-out infinite;
+  }
+  .wave-text {
+    background: linear-gradient(90deg, #0c2342, #b58b30, #0c2342);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: wave-animation 4s ease-in-out infinite;
+  }
+  .wave-text-brand {
+    background-image: linear-gradient(90deg, #0c2342 0%, #173b68 28%, #9a7425 50%, #173b68 72%, #0c2342 100%);
+    background-size: 250% 100%;
+    background-position: 0% 50%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: wave-animation 3s ease-in-out infinite;
+  }
+  .nav-link-premium {
+    @apply px-3 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-violet-50 hover:text-violet-700 transition-all duration-200 hover:shadow-sm;
+  }
+  .nav-link-premium.active {
+    @apply bg-violet-600 text-white shadow-premium;
+  }
+  .btn-premium {
+    @apply inline-flex items-center justify-center px-5 py-2.5 rounded-xl font-bold text-sm tracking-tight transition-all duration-200 shadow-sm hover:shadow-md active:scale-95;
+  }
+  .btn-gold {
+    @apply btn-premium brand-gold-gradient text-white hover:opacity-95 hover:shadow-gold;
+  }
+  .btn-royal {
+    @apply btn-premium royal-gradient text-white hover:opacity-95 hover:shadow-royal;
+  }
+  .input-premium {
+    @apply w-full px-4 py-3 rounded-xl bg-white/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/50 focus:border-violet-500 transition-all duration-200;
+  }
+  .post-card {
+    @apply premium-card p-0 overflow-hidden;
+  }
+  .message-bubble {
+    @apply max-w-[85%] px-4 py-2.5 rounded-2xl rounded-tr-none text-sm shadow-sm;
+  }
+  .badge-pill {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider;
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes wave-animation {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 30px rgba(181, 139, 48, 0.35), 0 0 60px rgba(12, 35, 66, 0.2); }
+  50% { box-shadow: 0 0 45px rgba(181, 139, 48, 0.55), 0 0 75px rgba(12, 35, 66, 0.35); }
+}
+
+@media (min-width: 640px) {
+  .brand-header-panel {
+    @apply gap-3 px-4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave-text,
+  .wave-text-brand {
+    animation: none;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pageEnter {
+  animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
