@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="public/images/logo.svg" alt="MSGI ONE Logo" width="170" />
-  <h1>MSGI ONE</h1>
+  <img src="public/images/logo.svg" alt="MSGI ONE Logo" width="210" />
   <p><strong>The Verified Campus Network for MSEC Students, Faculty &amp; Global Alumni</strong></p>
 
   <p>
