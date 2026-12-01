@@ -1,4 +1,5 @@
 import { Conversation, Message, User, Notification, Connection } from '../models.js';
+import { toAvatarUrl } from './mediaHelper.js';
 
 export default async function messagesHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/unread-count')) return getUnreadBadges(req, res);
@@ -18,7 +19,11 @@ async function getConversations(req, res) {
     const enriched = await Promise.all(conversations.map(async (conv) => {
       const partnerIds = conv.participants.filter(id => id.toString() !== req.user.id);
       const partners = await User.find({ _id: { $in: partnerIds } })
-        .select('name role profilePhoto department batch').lean();
+        .select('name role profilePhoto department batch updatedAt').lean();
+      const sanitizedPartners = partners.map((p) => ({
+        ...p,
+        profilePhoto: toAvatarUrl(p._id, p.profilePhoto, p.updatedAt),
+      }));
       const lastMsg = await Message.findOne({ conversationId: conv._id }).sort({ createdAt: -1 }).lean();
       const unreadCount = await Message.countDocuments({
         conversationId: conv._id,
@@ -27,8 +32,13 @@ async function getConversations(req, res) {
       });
       return {
         ...conv,
-        partners,
-        lastMessage: lastMsg || null,
+        partners: sanitizedPartners,
+        lastMessage: lastMsg
+          ? {
+              ...lastMsg,
+              senderPhoto: toAvatarUrl(lastMsg.senderId, lastMsg.senderPhoto, lastMsg.createdAt),
+            }
+          : null,
         unreadCount,
       };
     }));
@@ -55,16 +65,35 @@ async function createConversation(req, res) {
       if (existing) {
         const partnerIds = existing.participants.filter(id => id.toString() !== req.user.id);
         const partners = await User.find({ _id: { $in: partnerIds } })
-          .select('name role profilePhoto department batch').lean();
-        return res.json({ success: true, conversation: { ...existing, partners } });
+          .select('name role profilePhoto department batch updatedAt').lean();
+        return res.json({
+          success: true,
+          conversation: {
+            ...existing,
+            partners: partners.map((partner) => ({
+              ...partner,
+              profilePhoto: toAvatarUrl(partner._id, partner.profilePhoto, partner.updatedAt),
+            })),
+          },
+        });
       }
-      const participant = await User.findById(participantId).select('name role profilePhoto department batch').lean();
+      const participant = await User.findById(participantId)
+        .select('name role profilePhoto department batch updatedAt')
+        .lean();
       const created = await Conversation.create({
         participants: [req.user.id, participantId],
         participantNames: [req.user.name, participant ? participant.name : 'User'],
         isGroup: false,
       });
-      conversation = { ...created.toObject(), partners: participant ? [participant] : [] };
+      conversation = {
+        ...created.toObject(),
+        partners: participant
+          ? [{
+              ...participant,
+              profilePhoto: toAvatarUrl(participant._id, participant.profilePhoto, participant.updatedAt),
+            }]
+          : [],
+      };
     } else {
       const extraIds = Array.isArray(participantIds)
         ? participantIds
@@ -73,7 +102,7 @@ async function createConversation(req, res) {
         : [];
       const uniqueIds = Array.from(new Set([req.user.id, ...extraIds.map(String)]));
       const partners = await User.find({ _id: { $in: uniqueIds.filter(id => id !== req.user.id) } })
-        .select('name role profilePhoto department batch').lean();
+        .select('name role profilePhoto department batch updatedAt').lean();
       const created = await Conversation.create({
         participants: uniqueIds,
         participantNames: [req.user.name, ...partners.map(p => p.name)],
@@ -81,7 +110,13 @@ async function createConversation(req, res) {
         groupName: groupName || 'Campus Group',
         groupPhoto: groupPhoto || '',
       });
-      conversation = { ...created.toObject(), partners };
+      conversation = {
+        ...created.toObject(),
+        partners: partners.map((partner) => ({
+          ...partner,
+          profilePhoto: toAvatarUrl(partner._id, partner.profilePhoto, partner.updatedAt),
+        })),
+      };
     }
 
     return res.status(201).json({ success: true, conversation });
@@ -113,7 +148,11 @@ async function getMessages(req, res) {
       { read: true }
     );
 
-    return res.json({ success: true, messages: messages.reverse(), count: messages.length });
+    const sanitizedMessages = messages.map((message) => ({
+      ...message,
+      senderPhoto: toAvatarUrl(message.senderId, message.senderPhoto, message.createdAt),
+    }));
+    return res.json({ success: true, messages: sanitizedMessages.reverse(), count: messages.length });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load messages' });
   }
@@ -132,12 +171,14 @@ async function sendMessage(req, res) {
       return res.status(403).json({ success: false, error: 'Not a participant in this conversation' });
     }
 
-    const sender = await User.findById(req.user.id).lean();
+    const sender = await User.findById(req.user.id).select('name profilePhoto updatedAt').lean();
     const message = await Message.create({
       conversationId,
       senderId: req.user.id,
       senderName: sender ? sender.name : 'User',
-      senderPhoto: sender ? (sender.profilePhoto || '') : '',
+      senderPhoto: sender
+        ? toAvatarUrl(sender._id, sender.profilePhoto, sender.updatedAt)
+        : '',
       text: text || '',
       media: Array.isArray(media) ? media : [],
       readBy: [req.user.id],
@@ -175,7 +216,9 @@ async function getUnreadBadges(req, res) {
     const convs = await Conversation.find({ participants: userId }).select('_id').lean();
     const convIds = convs.map((c) => c._id);
 
-    const [unreadMessages, pendingRequests, dobUsers] = await Promise.all([
+    const now = new Date();
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const [unreadMessages, pendingRequests, birthdayCounts] = await Promise.all([
       convIds.length > 0
         ? Message.countDocuments({
             conversationId: { $in: convIds },
@@ -184,16 +227,19 @@ async function getUnreadBadges(req, res) {
           })
         : Promise.resolve(0),
       Connection.countDocuments({ recipientId: userId, status: 'pending' }),
-      User.find({ isActive: true, dateOfBirth: { $ne: null } }).select('dateOfBirth').lean(),
+      User.aggregate([
+        { $match: { isActive: true, dateOfBirth: { $ne: null } } },
+        {
+          $project: {
+            month: { $month: { date: '$dateOfBirth', timezone: timeZone } },
+            day: { $dayOfMonth: { date: '$dateOfBirth', timezone: timeZone } },
+          },
+        },
+        { $match: { month: now.getMonth() + 1, day: now.getDate() } },
+        { $count: 'count' },
+      ]),
     ]);
-
-    const now = new Date();
-    const m = now.getMonth();
-    const d = now.getDate();
-    const birthdaysToday = dobUsers.filter((u) => {
-      const dob = new Date(u.dateOfBirth);
-      return dob.getMonth() === m && dob.getDate() === d;
-    }).length;
+    const birthdaysToday = birthdayCounts[0]?.count || 0;
 
     return res.json({
       success: true,

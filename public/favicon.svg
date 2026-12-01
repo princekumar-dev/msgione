@@ -1,16 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="470 90 430 520">
+  <title>MSGI ONE</title>
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0c2342" />
-      <stop offset="100%" stop-color="#1e3a6d" />
-    </linearGradient>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fbbf24" />
-      <stop offset="100%" stop-color="#d97706" />
+    <linearGradient id="s-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#66C7C0"/>
+      <stop offset="100%" stop-color="#F1A78C"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bg)" />
-  <rect x="3" y="3" width="58" height="58" rx="13" fill="none" stroke="url(#gold)" stroke-opacity="0.45" stroke-width="2" />
-  <text x="32" y="42" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="32" fill="#ffffff">M<tspan fill="url(#gold)">1</tspan></text>
+  <path fill="url(#s-gradient)" fill-rule="evenodd" d="M815,109 L804,121 L797,126 L787,130 L772,130 L727,115 L691,109 L653,110 L623,116 L593,128 L563,148 L544,167 L536,178 L526,197 L519,223 L520,252 L523,263 L531,280 L541,295 L553,309 L577,331 L621,362 L662,386 L733,424 L765,445 L785,466 L792,477 L796,489 L796,512 L789,530 L784,537 L769,552 L754,562 L735,571 L709,578 L691,580 L624,579 L623,580 L659,589 L701,590 L723,587 L744,582 L784,566 L812,548 L828,533 L836,523 L850,495 L853,479 L853,465 L849,446 L840,427 L828,411 L811,395 L771,368 L678,316 L639,292 L618,277 L594,254 L582,237 L574,217 L573,192 L577,176 L587,158 L597,147 L610,137 L624,130 L641,125 L656,123 L675,123 L700,128 L732,143 L750,156 L763,168 L777,185 L788,202 L811,249 L814,247 Z"/>
 </svg>
-

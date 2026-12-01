@@ -1,4 +1,10 @@
 import { Post, User, Notification, Connection } from '../models.js';
+import {
+  attachPostUserMedia,
+  fetchUserMediaProfiles,
+  sanitizeAuthorAvatar,
+  toAvatarUrl,
+} from './mediaHelper.js';
 
 export default async function postsHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/feed')) return getFeed(req, res);
@@ -17,10 +23,13 @@ async function getFeed(req, res) {
     const userId = req.user.id;
 
     // Get user's connections
-    const connections = await Connection.find({
-      $or: [{ requesterId: userId }, { recipientId: userId }],
-      status: 'accepted',
-    }).lean();
+    const [connections, me] = await Promise.all([
+      Connection.find({
+        $or: [{ requesterId: userId }, { recipientId: userId }],
+        status: 'accepted',
+      }).lean(),
+      User.findById(userId).select('department').lean(),
+    ]);
     const connectedIds = new Set();
     connections.forEach(c => {
       connectedIds.add(c.requesterId.toString());
@@ -29,7 +38,6 @@ async function getFeed(req, res) {
     connectedIds.delete(userId);
 
     // Build visibility filter
-    const me = await User.findById(userId).select('department').lean();
     let postFilter = {};
     if (visibility === 'connections-only') {
       postFilter = {
@@ -59,16 +67,23 @@ async function getFeed(req, res) {
     }
 
     const posts = await Post.find(postFilter)
-      .populate('authorId', 'name role profilePhoto department batch')
+      .select('-authorPhoto -comments.userPhoto')
       .sort({ createdAt: -1 })
       .limit(Math.max(Number(limit), 50))
       .skip(Number(skip))
       .lean();
 
+    const userIds = posts.flatMap((post) => [
+      post.authorId,
+      ...(Array.isArray(post.comments) ? post.comments.map((comment) => comment.userId) : []),
+    ]);
+    const userProfiles = await fetchUserMediaProfiles(userIds);
+
     // Instagram / LinkedIn-style feed ranking: recency + engagement + network affinity
     const nowMs = Date.now();
     const ranked = posts
-      .map((p) => {
+      .map((rawPost) => {
+        const p = sanitizeAuthorAvatar(attachPostUserMedia(rawPost, userProfiles));
         const ageHours = Math.max(0, (nowMs - new Date(p.createdAt).getTime()) / 3600000);
         const recencyScore = Math.exp(-ageHours / 24) * 50;
         const engagementScore = (p.likeCount || 0) * 3 + (p.comments?.length || 0) * 5;
@@ -79,7 +94,7 @@ async function getFeed(req, res) {
         const hasMedia = Array.isArray(p.media) && p.media.length > 0 ? 10 : 0;
         const categoryBoost = p.category === 'opportunity' || p.category === 'event' ? 8 : 0;
         return {
-          ...p,
+          ...sanitizeAuthorAvatar(p),
           _score: recencyScore + engagementScore + isConn + sameDept + hasMedia + categoryBoost,
         };
       })
@@ -101,7 +116,7 @@ async function createPost(req, res) {
       return res.status(400).json({ success: false, error: 'Post content or media is required' });
     }
 
-    const author = await User.findById(req.user.id).lean();
+    const author = await User.findById(req.user.id).select('name role profilePhoto updatedAt').lean();
     if (!author) return res.status(404).json({ success: false, error: 'Author not found' });
 
     const validCategories = ['update', 'event', 'opportunity', 'achievement'];
@@ -109,7 +124,7 @@ async function createPost(req, res) {
       authorId: req.user.id,
       authorName: author.name,
       authorRole: author.role,
-      authorPhoto: author.profilePhoto || '',
+      authorPhoto: toAvatarUrl(author._id, author.profilePhoto, author.updatedAt),
       content: content.trim(),
       media: Array.isArray(media) ? media : [],
       visibility: visibility || 'public',
@@ -161,12 +176,12 @@ async function commentPost(req, res) {
     const post = await Post.findById(postId);
     if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
 
-    const user = await User.findById(req.user.id).lean();
+    const user = await User.findById(req.user.id).select('name role profilePhoto updatedAt').lean();
     const comment = {
       userId: req.user.id,
       userName: user ? user.name : 'User',
       userRole: user ? user.role : 'user',
-      userPhoto: user ? (user.profilePhoto || '') : '',
+      userPhoto: user ? toAvatarUrl(user._id, user.profilePhoto, user.updatedAt) : '',
       text: text.trim(),
       reactions: [],
     };
@@ -210,12 +225,20 @@ async function getUserPosts(req, res) {
     const userId = req.path.split('/').pop().replace('/posts', '');
     const { limit = 20, skip = 0 } = req.query || {};
     const posts = await Post.find({ authorId: userId })
-      .populate('authorId', 'name role profilePhoto department batch')
+      .select('-authorPhoto -comments.userPhoto')
       .sort({ createdAt: -1 })
       .limit(Number(limit))
       .skip(Number(skip))
       .lean();
-    return res.json({ success: true, posts });
+    const userIds = posts.flatMap((post) => [
+      post.authorId,
+      ...(Array.isArray(post.comments) ? post.comments.map((comment) => comment.userId) : []),
+    ]);
+    const userProfiles = await fetchUserMediaProfiles(userIds);
+    return res.json({
+      success: true,
+      posts: posts.map((post) => sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles))),
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load user posts' });
   }

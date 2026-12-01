@@ -1,10 +1,77 @@
-import { Birthday, Connection } from '../models.js';
+import { Birthday, Connection, Notification, Conversation, Message, User } from '../models.js';
+import { sanitizeUserMedia, toAvatarUrl } from './mediaHelper.js';
 
 export default async function birthdayHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/today')) return getTodayBirthdays(req, res);
+  if (req.method === 'POST' && req.path.match(/\/acknowledge\/([^\/]+)$/)) return acknowledgeWish(req, res);
   if (req.method === 'POST' && req.path.match(/\/([^\/]+)\/wish$/)) return sendWish(req, res);
   if (req.method === 'GET' && req.path.match(/\/([^\/]+)$/)) return getBirthdayByUser(req, res);
   return res.status(404).json({ success: false, error: 'Birthday endpoint not found' });
+}
+
+async function ensureBirthdayNotifications(reqUser, enrichedBirthdays, year) {
+  try {
+    const me = await User.findById(reqUser.id).select('name email dateOfBirth').lean();
+    if (!me) return;
+
+    const now = new Date();
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    const dob = me.dateOfBirth ? new Date(me.dateOfBirth) : null;
+    const isMyBirthdayByUser = dob && dob.getMonth() + 1 === m && dob.getDate() === d;
+    const isMyBirthdayInList = enrichedBirthdays.some((b) => b.isSelf);
+
+    if (isMyBirthdayByUser || isMyBirthdayInList) {
+      const letterUrl = `#birthday-letter-${year}`;
+      const existingLetter = await Notification.findOne({
+        userId: reqUser.id,
+        type: 'birthday',
+        url: letterUrl,
+      }).lean();
+
+      if (!existingLetter) {
+        await Notification.create({
+          userId: reqUser.id,
+          userEmail: me.email || reqUser.email || 'member@msec.edu.in',
+          title: 'Happy Birthday from MSGI ONE Family 🎂',
+          message: `Dear ${me.name || 'Friend'}, a warm birthday letter from the MSGI ONE Family is waiting for you. Tap to open.`,
+          url: letterUrl,
+          type: 'birthday',
+          actionStatus: 'pending',
+          read: false,
+        });
+      }
+    }
+
+    // Ensure connected friends' birthday reminder notifications exist for today
+    for (const b of enrichedBirthdays) {
+      if (b.isSelf || !b.isConnected) continue;
+      const uid = typeof b.userId === 'object' && b.userId !== null ? String(b.userId._id) : String(b.userId);
+      const friendName = (typeof b.userId === 'object' && b.userId?.name) || b.userName || 'Your connection';
+      const friendUrl = `#birthday-friend-${uid}-${year}`;
+      const existing = await Notification.findOne({
+        userId: reqUser.id,
+        type: 'birthday',
+        url: friendUrl,
+      }).lean();
+
+      if (!existing) {
+        await Notification.create({
+          userId: reqUser.id,
+          userEmail: me.email || reqUser.email || 'member@msec.edu.in',
+          title: `🎂 It's ${friendName}'s Birthday Today!`,
+          message: `Send a warm birthday wish to ${friendName} — it will appear in their notifications & chats.`,
+          url: friendUrl,
+          type: 'birthday',
+          senderId: uid,
+          actionStatus: b.isWished ? 'accepted' : 'pending',
+          read: false,
+        });
+      }
+    }
+  } catch (err) {
+    console.error('ensureBirthdayNotifications error:', err);
+  }
 }
 
 async function getTodayBirthdays(req, res) {
@@ -13,21 +80,22 @@ async function getTodayBirthdays(req, res) {
     const month = now.getMonth() + 1;
     const day = now.getDate();
 
-    const birthdays = await Birthday.find({
-      $expr: {
-        $and: [
-          { $eq: [{ $month: '$dateOfBirth' }, month] },
-          { $eq: [{ $dayOfMonth: '$dateOfBirth' }, day] },
-        ],
-      },
-    })
-      .populate('userId', 'name role profilePhoto department batch')
-      .lean();
-
-    const connections = await Connection.find({
-      $or: [{ requesterId: req.user.id }, { recipientId: req.user.id }],
-      status: 'accepted',
-    }).lean();
+    const [birthdays, connections] = await Promise.all([
+      Birthday.find({
+        $expr: {
+          $and: [
+            { $eq: [{ $month: '$dateOfBirth' }, month] },
+            { $eq: [{ $dayOfMonth: '$dateOfBirth' }, day] },
+          ],
+        },
+      })
+        .populate('userId', 'name role profilePhoto department batch updatedAt')
+        .lean(),
+      Connection.find({
+        $or: [{ requesterId: req.user.id }, { recipientId: req.user.id }],
+        status: 'accepted',
+      }).lean(),
+    ]);
 
     const connectedIds = new Set();
     connections.forEach((c) => {
@@ -41,6 +109,12 @@ async function getTodayBirthdays(req, res) {
         : false;
       return {
         ...b,
+        userId: sanitizeUserMedia(b.userId),
+        userPhoto: toAvatarUrl(
+          b.userId?._id || b.userId,
+          b.userPhoto,
+          b.updatedAt || b.createdAt
+        ),
         isConnected: connectedIds.has(uid),
         isWished: wishedByMe,
         isSelf: uid === req.user.id,
@@ -49,6 +123,9 @@ async function getTodayBirthdays(req, res) {
 
     // Connected birthdays first
     enriched.sort((a, b) => Number(b.isConnected) - Number(a.isConnected));
+
+    // Auto-create today's MSGI ONE letter & connected friend birthday notifications
+    await ensureBirthdayNotifications(req.user, enriched, now.getFullYear());
 
     return res.json({ success: true, birthdays: enriched });
   } catch (err) {
@@ -63,20 +140,95 @@ async function sendWish(req, res) {
     const userId = match?.[1];
     if (!userId) return res.status(400).json({ success: false, error: 'Invalid user ID' });
 
-    const birthday = await Birthday.findOne({ userId });
-    if (!birthday) return res.status(404).json({ success: false, error: 'Birthday record not found' });
+    const customMsg = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    const wishText = customMsg || 'Happy Birthday! Wishing you a wonderful year ahead filled with joy and success! 🎂✨';
 
-    if (!birthday.wishesSent.some((id) => String(id) === req.user.id)) {
-      birthday.wishesSent.push(req.user.id);
-      birthday.wishCount = birthday.wishesSent.length;
-      birthday.isWished = true;
-      await birthday.save();
+    const year = new Date().getFullYear();
+    let birthday = await Birthday.findOne({ userId });
+    if (birthday) {
+      if (!birthday.wishesSent.some((id) => String(id) === req.user.id)) {
+        birthday.wishesSent.push(req.user.id);
+        birthday.wishCount = birthday.wishesSent.length;
+        birthday.isWished = true;
+        await birthday.save();
+      }
     }
 
-    return res.json({ success: true, wishCount: birthday.wishCount, isWished: true });
+    const [sender, recipient] = await Promise.all([
+      User.findById(req.user.id).select('name email').lean(),
+      User.findById(userId).select('name email').lean(),
+    ]);
+
+    if (recipient) {
+      const senderName = sender?.name || req.user.name || 'A connection';
+      // 1. Send birthday wish notification to recipient (Birthdays section with Acknowledge option)
+      await Notification.create({
+        userId,
+        userEmail: recipient.email || 'member@msec.edu.in',
+        title: `🎂 Birthday Wish from ${senderName}`,
+        message: wishText,
+        url: `/messages?user=${req.user.id}`,
+        type: 'birthday',
+        senderId: req.user.id,
+        actionStatus: 'pending',
+        read: false,
+      });
+
+      // 2. Also deliver the birthday wish into Chats so it appears in Messages
+      let conv = await Conversation.findOne({
+        isGroup: false,
+        participants: { $all: [req.user.id, userId], $size: 2 },
+      });
+      if (!conv) {
+        conv = await Conversation.create({
+          participants: [req.user.id, userId],
+          participantNames: [senderName, recipient.name || 'User'],
+          isGroup: false,
+        });
+      }
+      await Message.create({
+        conversationId: conv._id,
+        senderId: req.user.id,
+        senderName,
+        text: `🎂 Birthday Wish: ${wishText}`,
+        readBy: [req.user.id],
+      });
+      await Conversation.findByIdAndUpdate(conv._id, { lastMessageAt: new Date() });
+    }
+
+    // Mark sender's friend-birthday reminder notification as wished/read
+    await Notification.updateMany(
+      { userId: req.user.id, type: 'birthday', url: `#birthday-friend-${userId}-${year}` },
+      { $set: { actionStatus: 'accepted', read: true } }
+    );
+
+    return res.json({
+      success: true,
+      wishCount: birthday?.wishCount ?? 1,
+      isWished: true,
+    });
   } catch (err) {
     console.error('Send wish error:', err);
     return res.status(500).json({ success: false, error: 'Failed to send wish' });
+  }
+}
+
+async function acknowledgeWish(req, res) {
+  try {
+    const match = req.path.match(/\/acknowledge\/([^\/]+)$/);
+    const notifId = match?.[1];
+    if (!notifId) return res.status(400).json({ success: false, error: 'Invalid notification ID' });
+
+    const notif = await Notification.findOneAndUpdate(
+      { _id: notifId, userId: req.user.id },
+      { $set: { actionStatus: 'accepted', read: true } },
+      { new: true }
+    ).lean();
+
+    if (!notif) return res.status(404).json({ success: false, error: 'Notification not found' });
+    return res.json({ success: true, notification: notif });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to acknowledge birthday wish' });
   }
 }
 

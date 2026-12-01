@@ -1,15 +1,16 @@
 <div align="center">
-  <img src="public/images/msgi-logo.png" alt="MSGI ONE Logo" width="110" />
+  <img src="public/images/logo.svg" alt="MSGI ONE Logo" width="170" />
   <h1>MSGI ONE</h1>
   <p><strong>The Verified Campus Network for MSEC Students, Faculty &amp; Global Alumni</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/React-18-0c2342?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 18" />
-    <img src="https://img.shields.io/badge/Vite-4-1e3a6d?style=for-the-badge&logo=vite&logoColor=FFD62E" alt="Vite 4" />
-    <img src="https://img.shields.io/badge/Tailwind_CSS-3-0f172a?style=for-the-badge&logo=tailwind-css&logoColor=38BDF8" alt="Tailwind CSS" />
-    <img src="https://img.shields.io/badge/Express-5-0c2342?style=for-the-badge&logo=express&logoColor=white" alt="Express 5" />
-    <img src="https://img.shields.io/badge/MongoDB-Mongoose_8-14532d?style=for-the-badge&logo=mongodb&logoColor=4ADE80" alt="MongoDB" />
-    <img src="https://img.shields.io/badge/Leaflet-Campus_Map-b58b30?style=for-the-badge&logo=leaflet&logoColor=white" alt="Leaflet Map" />
+    <img src="https://img.shields.io/badge/React-18-387E89?style=for-the-badge&logo=react&logoColor=white" alt="React 18" />
+    <img src="https://img.shields.io/badge/Vite-4-26363A?style=for-the-badge&logo=vite&logoColor=FFD62E" alt="Vite 4" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-3-387E89?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
+    <img src="https://img.shields.io/badge/Express-5-26363A?style=for-the-badge&logo=express&logoColor=white" alt="Express 5" />
+    <img src="https://img.shields.io/badge/MongoDB-Mongoose_8-2A636D?style=for-the-badge&logo=mongodb&logoColor=4ADE80" alt="MongoDB" />
+    <img src="https://img.shields.io/badge/E2EE-AES--256--GCM-E88B6B?style=for-the-badge&logo=letsencrypt&logoColor=white" alt="E2EE AES-256-GCM" />
+    <img src="https://img.shields.io/badge/MapTiler-Leaflet_Map-48B0A8?style=for-the-badge&logo=leaflet&logoColor=white" alt="MapTiler & Leaflet" />
   </p>
 </div>
 
@@ -17,11 +18,12 @@
 
 ## Why MSGI ONE?
 
-Unlike noisy public social networks, **MSGI ONE** is built exclusively for the **MSEC campus community** — connecting verified **Students**, **Faculty**, **Alumni**, and **Administrators** in one high-trust space:
+Unlike noisy public social networks, **MSGI ONE** is built exclusively for the **MSEC campus community** — connecting verified **Students**, **Faculty**, **Alumni**, and **Administrators** in one high-trust, mobile-first space:
 
-- **Verified Campus Identity** — Every member carries a role badge, department, and batch (`CSE · 2026`, `IT · 2021`, `Faculty`), eliminating spam and cold-DM friction.
-- **Direct Alumni & Senior Access** — Discover alumni across India and worldwide on the interactive **Community Map**, filter by batch/department, and message directly in one tap.
-- **Mobile-First Campus Experience** — Translucent frosted-glass header, single-tap bottom navigation with live unread badges, and smooth native-feeling modals.
+- 🛡️ **Verified Campus Identity** — Every member carries a role badge, department, and batch (`CSE · 2025`, `IT · 2021`, `Faculty`), eliminating spam and cold-DM friction.
+- 🌍 **Global Alumni & Campus Discovery** — Explore verified members across India and worldwide on the interactive **Community Map** with Snap-style teardrop avatar pins, MapTiler streets/satellite layers, and one-tap connect.
+- 🔐 **WhatsApp-Style E2EE Messaging** — Client-side **AES-256-GCM** encrypted 1:1 and group chats with full-viewport mobile chat UX, media sharing, and live unread badges.
+- ⚡ **Meta-Scale Media & Caching** — Client-side WebP/JPEG compression before upload, paired with `LRUCache` + `ETag` + `Cache-Control` avatar/cover endpoints and Gzip API compression.
 
 ---
 
@@ -29,19 +31,20 @@ Unlike noisy public social networks, **MSGI ONE** is built exclusively for the *
 
 | Module | Highlights |
 | :--- | :--- |
-| **Campus Wall & Updates** | Share updates, events, opportunities, and achievements with role/category filters, likes, comments, and shares. |
-| **MSGI Pulse (24h)** | Share 24-hour campus highlights with photo/video upload, color filters, draggable text captions, likes, and direct pulse replies to chat. |
-| **Community Map (World & India)** | Interactive Leaflet canvas map with **World** and **India** views, live GPS locating, geodesic alumni arcs, and quick member popups. |
-| **Role-Themed Messaging** | Real-time polling 1:1 & group chat with **role-colored chat backdrops** (Gold for Alumni, Sky for Students, Indigo for Faculty), clickable profile headers, media attachments, icebreakers, and live `readBy` unread badges. |
-| **Actionable Notifications** | Sized notification center with **All / Requests** tabs and inline **Cancel**, **Approve**, and **Connect Back** actions for connection requests. |
-| **Birthdays & Wishes** | Automatic daily campus birthday spotlight with one-tap celebration wishes and live bottom-nav badges. |
+| 🏛️ **Campus Wall, Jobs & Saved Posts** | Ranked feed with role/category filters (`Updates`, `Events`, `Opportunities`, `Achievements`), dedicated **Jobs & Opportunities** view, and **Saved Posts** bookmarking. |
+| ⚡ **MSGI Pulse (24h Stories)** | Share 24-hour campus highlights with compressed photo or video uploads, filters, draggable text overlays, likes, and direct pulse replies to chat. |
+| 📍 **Community Map (World & India)** | Interactive **MapTiler + Leaflet** map with **World / India** quick views, **Map / Satellite** layer toggle, live GPS locator, geodesic connection arcs, and **Snap-style teardrop pins** displaying member profile photos in brand role colors. |
+| 💬 **End-to-End Encrypted Chats** | Client-side **Web Crypto (`AES-256-GCM`)** encryption (`src/utils/e2ee.js`), full-viewport `100dvh` mobile chat with pinned header & input bar above the keyboard, role-themed backdrops, media attachments, and `readBy` unread badges. |
+| 🎂 **Pearly Pink Birthday Experience** | Custom **pearly-pink & rose-gold avatar rim** and dedicated birthday profile theme, automatic first-open-of-day **MSGI ONE Family Birthday Letter**, dedicated **Birthdays** tab in Notifications with **Acknowledge**, and one-tap wishes delivered to both **Notifications** and **Chats**. |
+| 🔔 **Actionable Notifications** | Tabbed notification center (**All / Requests / Birthdays**) with inline **Approve / Cancel / Connect Back** for requests and inline **Send Wish / Acknowledge / View in Chat** for birthdays. |
+| ⚙️ **Account Settings & Media Controls** | **MSGI ONE themed selectors** for Department, Batch/Year, and Date of Birth, plus a unified **Photo Action Modal** to add, update, or remove your DP and cover banner with instant MongoDB persistence. |
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React 18, React Router 6, Tailwind CSS 3, Lucide Icons, Leaflet, Lenis
-- **Backend:** Node.js, Express 5, Mongoose 8 (MongoDB Atlas), JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `express-rate-limit`
+- **Frontend:** React 18, React Router 6, Tailwind CSS 3, Lucide Icons, Leaflet + MapTiler, Web Crypto API (`AES-256-GCM`), Lenis
+- **Backend:** Node.js, Express 5, Mongoose 8 (MongoDB), `compression`, `lru-cache`, JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `express-rate-limit`
 - **Build & Tooling:** Vite 4, `sharp`, `concurrently`, Vitest
 
 ---
@@ -54,7 +57,7 @@ npm install
 
 # 2. Configure environment variables
 cp .env.example .env
-# Set MONGODB_URI and JWT_SECRET in .env
+# Set MONGODB_URI, JWT_SECRET, and optional VITE_MAP_API_KEY (MapTiler) in .env
 
 # 3. Seed demo campus users, posts, pulses, and conversations
 npm run seed-users
@@ -70,10 +73,10 @@ npm run dev:full
 
 | Role | Email | Password |
 | :--- | :--- | :--- |
-| **Student** | `student@msec.edu.in` | `Student123!` |
-| **Faculty** | `faculty@msec.edu.in` | `Faculty123!` |
-| **Alumni** | `alumni@msec.edu.in` | `Alumni123!` |
-| **Admin** | `admin@msec.edu.in` | `Admin123!` |
+| 🎓 **Student** | `student@msec.edu.in` | `Student123!` |
+| 👨‍🏫 **Faculty** | `faculty@msec.edu.in` | `Faculty123!` |
+| 🌐 **Alumni** | `alumni@msec.edu.in` | `Alumni123!` |
+| 🛡️ **Admin** | `admin@msec.edu.in` | `Admin123!` |
 
 ---
 
@@ -81,7 +84,7 @@ npm run dev:full
 
 ```text
 msgione/
-├── server.js                  # Express API server with rate limiting & security headers
+├── server.js                  # Express API server (compression, helmet, rate limiting, JWT auth)
 ├── models.js                  # Mongoose schemas (User, Post, Story, Connection, Conversation, Message, Notification, Birthday)
 ├── seed-users.js              # Campus demo data seeder
 ├── lib/
@@ -89,17 +92,18 @@ msgione/
 │   └── auth.js                # JWT sign/verify & auth middleware
 ├── api/
 │   ├── auth.js                # Login, signup, token verification, logout
-│   ├── users.js               # Profile, member search, user updates, birthdays
-│   ├── posts.js               # Campus Wall feed, create, like, comment, delete
+│   ├── users.js               # Profile, cached /avatar & /cover media endpoints, directory search, sync
+│   ├── mediaHelper.js         # Cache-busted avatar/cover URL rewriting & user media sanitization
+│   ├── posts.js               # Ranked Campus Wall feed, create, like, comment, delete
 │   ├── stories.js             # 24h MSGI Pulse create, view, like, reply, delete
 │   ├── connections.js         # Send, approve/reject, pending & accepted connections
 │   ├── messages.js            # Conversations, unread-count badges, readBy tracking, send
 │   ├── notifications.js       # Notification list, unread count, mark read
-│   └── birthday.js            # Today's birthdays & wish tracking
+│   └── birthday.js            # Daily birthdays, MSGI ONE letter triggers, wish-to-chat & acknowledge
 └── src/
-    ├── components/            # Header, BottomNav, WorldNetworkMap, NotificationsPopover, CreateComposerModal, StoryViewerModal, PostCard
-    ├── pages/                 # Dashboard, Connections, Messages, Birthday, Profile, Settings, Login, Signup
-    └── utils/                 # apiClient, auth helpers
+    ├── components/            # Header, BottomNav, WorldNetworkMap, NotificationsPopover, BirthdayLetterModal, BirthdayAlertPopup, CreateComposerModal, StoryViewerModal, PostCard, MsgiSelect, MsgiLoader
+    ├── pages/                 # Dashboard, Feed, Connections, Messages, Jobs, Saved, Birthday, Profile, Settings, Login, Signup
+    └── utils/                 # apiClient, auth helpers, e2ee (AES-256-GCM), imageCompress
 ```
 
 ---

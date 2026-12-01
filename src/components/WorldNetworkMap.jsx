@@ -117,20 +117,19 @@ export default function WorldNetworkMap({
         attributionControl: false,
       });
 
+      const mapTilerKey = import.meta.env.VITE_MAP_API_KEY;
       const baseLayer = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 16, updateWhenIdle: true, keepBuffer: 2 }
-      ).addTo(map);
-      const labelsLayer = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 16, updateWhenIdle: true, keepBuffer: 2 }
+        mapTilerKey
+          ? `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=${mapTilerKey}`
+          : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{y}/{x}{r}.png',
+        { maxZoom: 18, updateWhenIdle: true, keepBuffer: 2, ...(mapTilerKey ? {} : { subdomains: 'abcd' }) }
       ).addTo(map);
 
       const group = L.layerGroup().addTo(map);
       mapRef.current = map;
       layerGroupRef.current = group;
       tileLayerRef.current = baseLayer;
-      labelLayerRef.current = labelsLayer;
+      labelLayerRef.current = null;
 
       const resizeTimer = setTimeout(() => {
         map.invalidateSize();
@@ -155,23 +154,29 @@ export default function WorldNetworkMap({
       map.removeLayer(labelLayerRef.current);
       labelLayerRef.current = null;
     }
+    const mapTilerKey = import.meta.env.VITE_MAP_API_KEY;
     if (mapStyle === 'satellite') {
-      tileLayerRef.current = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 18 }
-      ).addTo(map);
-      labelLayerRef.current = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 18 }
-      ).addTo(map);
+      if (mapTilerKey) {
+        tileLayerRef.current = L.tileLayer(
+          `https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key=${mapTilerKey}`,
+          { maxZoom: 18, updateWhenIdle: true, keepBuffer: 2 }
+        ).addTo(map);
+      } else {
+        tileLayerRef.current = L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          { maxZoom: 18 }
+        ).addTo(map);
+        labelLayerRef.current = L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+          { maxZoom: 18 }
+        ).addTo(map);
+      }
     } else {
       tileLayerRef.current = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 16 }
-      ).addTo(map);
-      labelLayerRef.current = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 16 }
+        mapTilerKey
+          ? `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=${mapTilerKey}`
+          : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{y}/{x}{r}.png',
+        { maxZoom: 18, updateWhenIdle: true, keepBuffer: 2, ...(mapTilerKey ? {} : { subdomains: 'abcd' }) }
       ).addTo(map);
     }
   }, [mapStyle]);
@@ -196,53 +201,73 @@ export default function WorldNetworkMap({
       }).addTo(group);
     });
 
-    // Current user origin beacon
-    const myInitials = getInitials(currentUser?.name || currentUser?.email || 'Me');
-    const originIcon = L.divIcon({
-      className: 'msgione-map-marker',
-      html: `
-        <div style="position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;">
-          <span style="position:absolute;inset:0;border-radius:9999px;background:rgba(245,158,11,0.35);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>
-          <div style="position:relative;width:34px;height:34px;border-radius:9999px;background:#0f172a;border:3px solid #f59e0b;color:#fff;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(15,23,42,0.45);">
-            ${myInitials}
-          </div>
-        </div>
-      `,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20],
-    });
-    L.marker([myLocation.lat, myLocation.lng], { icon: originIcon, zIndexOffset: 500 })
-      .bindTooltip(`You · ${myLocation.city}`, { direction: 'top', offset: [0, -18] })
-      .addTo(group);
+    const renderTeardropPin = ({ photo, initials, pinColor, innerBg, isSelected = false, isOrigin = false }) => {
+      const w = isOrigin ? 44 : isSelected ? 44 : 36;
+      const h = Math.round(w * 1.25);
+      const avatarSize = Math.round(w * 0.68);
+      const avatarTop = Math.round((w - avatarSize) / 2);
+      const fontSize = isOrigin || isSelected ? 12 : 10;
 
-    // Member markers with profile photo or initials + role ring
-    mappedUsers.forEach((u) => {
-      const borderColor =
-        u.role === 'alumni' ? '#f59e0b' : u.role === 'faculty' ? '#7c3aed' : '#0284c7';
-      const bgColor =
-        u.role === 'alumni' ? '#d97706' : u.role === 'faculty' ? '#6d28d9' : '#0369a1';
-      const isSelected = selectedUser?._id === u._id;
-      const size = isSelected ? 40 : 34;
+      const avatarContent = photo
+        ? `<img src="${photo}" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:9999px;" />`
+        : `<span style="line-height:1;">${initials}</span>`;
 
-      const inner = u.profilePhoto
-        ? `<img src="${u.profilePhoto}" alt="${u.name || ''}" style="width:100%;height:100%;object-fit:cover;border-radius:9999px;" />`
-        : `<span>${getInitials(u.name)}</span>`;
-
-      const icon = L.divIcon({
+      return L.divIcon({
         className: 'msgione-map-marker',
         html: `
-          <div style="width:${size}px;height:${size}px;border-radius:9999px;border:3px solid ${borderColor};background:${bgColor};color:#fff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.28);overflow:hidden;cursor:pointer;">
-            ${inner}
+          <div style="position:relative;width:${w}px;height:${h}px;cursor:pointer;filter:drop-shadow(0 4px 8px rgba(15,23,42,0.34));">
+            <svg viewBox="0 0 40 50" width="${w}" height="${h}" style="display:block;overflow:visible;">
+              <path
+                d="M20 2 C10.06 2 2 10.06 2 20 C2 31.6 16.4 45.2 20 49.5 C23.6 45.2 38 31.6 38 20 C38 10.06 29.94 2 20 2 Z"
+                fill="${pinColor}"
+                stroke="#ffffff"
+                stroke-width="2.4"
+                stroke-linejoin="miter"
+              />
+            </svg>
+            <div style="position:absolute;top:${avatarTop}px;left:50%;transform:translateX(-50%);width:${avatarSize}px;height:${avatarSize}px;border-radius:9999px;background:${innerBg};border:2px solid rgba(255,255,255,0.94);color:#ffffff;font-weight:800;font-size:${fontSize}px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+              ${avatarContent}
+            </div>
           </div>
         `,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
+        iconSize: [w, h],
+        iconAnchor: [w / 2, h],
+      });
+    };
+
+    // Current user origin teardrop pin
+    const myInitials = getInitials(currentUser?.name || currentUser?.email || 'Me');
+    const originIcon = renderTeardropPin({
+      photo: currentUser?.profilePhoto,
+      initials: myInitials,
+      pinColor: '#26363A',
+      innerBg: '#387E89',
+      isOrigin: true,
+    });
+    L.marker([myLocation.lat, myLocation.lng], { icon: originIcon, zIndexOffset: 500 })
+      .bindTooltip(`You · ${myLocation.city}`, { direction: 'top', offset: [0, -48] })
+      .addTo(group);
+
+    // Member teardrop pins with profile photo or initials + brand role palette
+    mappedUsers.forEach((u) => {
+      const pinColor =
+        u.role === 'alumni' ? '#E88B6B' : u.role === 'faculty' ? '#48B0A8' : '#387E89';
+      const innerBg =
+        u.role === 'alumni' ? '#D67352' : u.role === 'faculty' ? '#36968E' : '#2A636D';
+      const isSelected = selectedUser?._id === u._id;
+
+      const icon = renderTeardropPin({
+        photo: u.profilePhoto,
+        initials: getInitials(u.name),
+        pinColor,
+        innerBg,
+        isSelected,
       });
 
       const marker = L.marker(u.coords, { icon, zIndexOffset: isSelected ? 400 : 100 }).addTo(group);
       marker.bindTooltip(`${u.name} · ${u.resolvedLocation.city}`, {
         direction: 'top',
-        offset: [0, -16],
+        offset: [0, isSelected ? -48 : -40],
       });
       marker.on('click', () => {
         setSelectedUser(u);
@@ -285,99 +310,93 @@ export default function WorldNetworkMap({
   };
 
   return (
-    <div className="glass-panel overflow-hidden shadow-xl">
-      {/* Compact Single-Line Map Header */}
-      <div className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl royal-gradient text-white flex items-center justify-center shadow-sm flex-shrink-0">
-            <Globe className="h-3 w-3 sm:h-4 sm:w-4 text-amber-300" />
+    <div className="relative rounded-3xl overflow-hidden border border-[#E5EAE7] dark:border-slate-800 shadow-sm bg-[#e6f3f3]">
+      {/* Real Leaflet Map Container with Floating Overlay Controls */}
+      <div data-lenis-prevent className="relative w-full h-[270px] sm:h-[380px] lg:h-[430px]">
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+        {/* Top Floating Controls Bar */}
+        <div className="pointer-events-none absolute top-3 inset-x-3 z-[800] flex items-center justify-between gap-2">
+          {/* Top-Left Community Pill */}
+          <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#E5EAE7] dark:border-slate-700 shadow-md">
+            <span className="w-2 h-2 rounded-full bg-[#387E89] flex-shrink-0" />
+            <span className="text-xs font-bold text-[#26363A] dark:text-white">
+              Community
+            </span>
+            <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-[#387E89]/10 text-[#387E89]">
+              {mappedUsers.length}
+            </span>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-1 sm:gap-1.5 truncate">
-              <span className="sm:hidden truncate">Community</span>
-              <span className="hidden sm:inline truncate">Campus Community</span>
-              <span className="text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 flex-shrink-0">
-                {mappedUsers.length}
-                <span className="hidden sm:inline"> {mappedUsers.length === 1 ? 'Member' : 'Members'}</span>
-              </span>
-            </h2>
-            <p className="hidden sm:flex text-[11px] text-slate-500 dark:text-slate-400 items-center gap-1">
-              <MapPin className="h-3 w-3 text-rose-500" />
-              Based in <span className="font-semibold text-slate-700 dark:text-slate-200">{myLocation.city}</span>
-            </p>
+
+          {/* Top-Right World | India + Layer Switcher */}
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <div className="flex items-center rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#E5EAE7] dark:border-slate-700 p-0.5 text-[11px] font-bold shadow-md">
+              {['world', 'india'].map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => handleSwitchView(mode)}
+                  className={`px-3 py-1 rounded-full capitalize transition-colors whitespace-nowrap ${
+                    viewMode === mode
+                      ? 'bg-[#387E89] text-white shadow-sm'
+                      : 'text-[#26363A]/70 hover:text-[#26363A] dark:text-slate-300'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMapStyle((s) => (s === 'canvas' ? 'satellite' : 'canvas'))}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#E5EAE7] dark:border-slate-700 text-xs font-bold text-[#26363A] dark:text-slate-200 hover:bg-white shadow-md"
+              title="Switch map layer"
+            >
+              <Layers className="h-3.5 w-3.5 text-[#387E89]" />
+              <span>{mapStyle === 'canvas' ? 'Map' : 'Satellite'}</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
-          <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] sm:text-[11px] font-bold">
-            {['world', 'india'].map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => handleSwitchView(mode)}
-                className={`px-2 sm:px-2.5 py-1 rounded-lg capitalize transition-colors whitespace-nowrap ${
-                  viewMode === mode
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
+        {/* Bottom-Right Floating Zoom + Live GPS Crosshair */}
+        <div className="absolute bottom-3 right-3 z-[800] flex flex-col items-center gap-2">
+          <div className="flex flex-col rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#E5EAE7] dark:border-slate-700 shadow-md overflow-hidden">
+            <button
+              type="button"
+              onClick={() => mapRef.current?.zoomIn()}
+              className="w-9 h-8 text-[#26363A] dark:text-white hover:bg-[#F7F8F5] flex items-center justify-center border-b border-[#E5EAE7]/70 transition-colors"
+              aria-label="Zoom in"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => mapRef.current?.zoomOut()}
+              className="w-9 h-8 text-[#26363A] dark:text-white hover:bg-[#F7F8F5] flex items-center justify-center transition-colors"
+              aria-label="Zoom out"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setMapStyle((s) => (s === 'canvas' ? 'satellite' : 'canvas'))}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100"
-            title="Switch map layer"
-          >
-            <Layers className="h-3.5 w-3.5 text-amber-500" />
-            <span>{mapStyle === 'canvas' ? 'Minimal' : 'Satellite'}</span>
-          </button>
 
           <button
             type="button"
             onClick={handleDetectLocation}
             disabled={locating}
-            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] sm:text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-opacity"
+            title="Center on your live GPS location"
+            aria-label="Center on your live GPS location"
+            className="w-10 h-10 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#E5EAE7] dark:border-slate-700 text-[#387E89] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 disabled:opacity-50 transition-all"
           >
-            <Navigation className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400" />
-            <span className="sm:hidden">{locating ? '…' : 'GPS'}</span>
-            <span className="hidden sm:inline">{locating ? 'Locating…' : 'Use Live GPS'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Real Leaflet Map Container */}
-      <div data-lenis-prevent className="relative w-full h-[240px] sm:h-[360px] lg:h-[420px] bg-slate-100">
-        <div ref={mapContainerRef} className="w-full h-full z-0" />
-
-        {/* Custom MSGI ONE Zoom Controls */}
-        <div className="absolute top-2.5 left-2.5 z-[800] flex flex-col gap-1">
-          <button
-            type="button"
-            onClick={() => mapRef.current?.zoomIn()}
-            className="w-8 h-8 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-white shadow-md flex items-center justify-center hover:scale-105 transition-transform"
-            aria-label="Zoom in"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => mapRef.current?.zoomOut()}
-            className="w-8 h-8 rounded-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-white shadow-md flex items-center justify-center hover:scale-105 transition-transform"
-            aria-label="Zoom out"
-          >
-            <Minus className="h-3.5 w-3.5" />
+            <Navigation className={`h-4 w-4 ${locating ? 'animate-pulse' : ''}`} />
           </button>
         </div>
 
-        {/* Legend */}
-        <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-[800] flex items-center gap-2.5 px-2.5 py-1 rounded-lg bg-slate-950/80 backdrop-blur border border-white/10 text-[10px] font-semibold text-slate-100 shadow-md">
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> You / Alumni</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400" /> Students</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-violet-400" /> Faculty</span>
+        {/* Bottom-Left Light Legend Pill */}
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[800] flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#E5EAE7] dark:border-slate-700 text-[10px] font-semibold text-[#26363A] dark:text-slate-200 shadow-md">
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#E88B6B]" /> Alumni</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#387E89]" /> Students</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#48B0A8]" /> Faculty</span>
         </div>
 
           {/* Selected Marker Popup Card */}

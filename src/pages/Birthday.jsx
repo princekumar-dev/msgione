@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Cake, Gift, Heart, Check, Users } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
+import { MsgiLoader, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
@@ -10,7 +11,7 @@ export default function Birthday() {
   const { showToast } = useToast();
   const [birthdays, setBirthdays] = useState([]);
   const [wishing, setWishing] = useState(new Set());
-  const [loading, setLoading] = useState(true);
+  const [loading, , finishLoading] = useMinimumLoaderTime(true);
 
   useEffect(() => {
     loadBirthdays();
@@ -23,7 +24,7 @@ export default function Birthday() {
     } catch (e) {
       console.error('Birthdays error', e);
     } finally {
-      setLoading(false);
+      await finishLoading();
     }
   };
 
@@ -64,11 +65,7 @@ export default function Birthday() {
       .toUpperCase();
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-slate-900" />
-      </div>
-    );
+    return <MsgiLoader label="Loading campus birthdays…" fullHeight />;
   }
 
   const connectedBirthdays = birthdays.filter((b) => b.isConnected);

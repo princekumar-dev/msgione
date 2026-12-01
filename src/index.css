@@ -5,9 +5,10 @@
 @layer base {
   html {
     scroll-behavior: auto;
+    overflow-x: hidden;
   }
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-violet-700 selection:text-white;
+    @apply bg-[#F7F8F5] text-[#26363A] antialiased selection:bg-[#387E89] selection:text-white overflow-x-hidden;
     font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
   }
   h1, h2, h3, h4, h5, h6 {
@@ -18,24 +19,27 @@
 
 @layer components {
   .premium-card {
-    @apply bg-white dark:bg-slate-900 rounded-3xl backdrop-blur-xl border border-white/20 shadow-glass transition-all duration-300 hover:shadow-glass-lg;
+    @apply bg-white dark:bg-slate-900 rounded-3xl border border-[#E5EAE7] dark:border-slate-800 shadow-sm transition-all duration-300 hover:shadow-md;
   }
   .glass-panel {
-    @apply bg-white/70 dark:bg-slate-800/50 rounded-2xl backdrop-blur-lg border border-white/30 shadow-sm;
+    @apply bg-white dark:bg-slate-900 rounded-2xl border border-[#E5EAE7] dark:border-slate-800 shadow-sm;
   }
   .brand-header-panel {
-    @apply flex min-h-[72px] w-full items-center gap-2.5 rounded-2xl border bg-white/85 px-3 py-3;
-    border-color: rgba(255, 255, 255, 0.9);
-    border-bottom-color: rgba(181, 139, 48, 0.4);
-    box-shadow: 0 14px 42px rgba(30, 41, 59, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-    -webkit-backdrop-filter: saturate(190%) blur(22px);
-    backdrop-filter: saturate(190%) blur(22px);
+    @apply flex min-h-[72px] w-full items-center gap-2.5 rounded-2xl border bg-white px-3 py-3;
+    border-color: #E5EAE7;
+    box-shadow: 0 4px 20px rgba(38, 54, 58, 0.05);
   }
   .brand-gold-gradient {
-    background: linear-gradient(135deg, #0c2342 0%, #173b68 68%, #b58b30 100%);
+    background-color: #387E89;
   }
   .royal-gradient {
-    background: linear-gradient(135deg, #173b68 0%, #0c2342 58%, #07172e 100%);
+    background-color: #387E89;
+  }
+  .msgi-pulse-rim {
+    background: linear-gradient(135deg, #66C7C0 0%, #F1A78C 100%);
+  }
+  .msgi-light-canvas {
+    background-color: #F7F8F5;
   }
   .birthday-glow {
     box-shadow: 0 0 30px rgba(181, 139, 48, 0.4), 0 0 60px rgba(12, 35, 66, 0.22);
@@ -69,10 +73,10 @@
     @apply inline-flex items-center justify-center px-5 py-2.5 rounded-xl font-bold text-sm tracking-tight transition-all duration-200 shadow-sm hover:shadow-md active:scale-95;
   }
   .btn-gold {
-    @apply btn-premium brand-gold-gradient text-white hover:opacity-95 hover:shadow-gold;
+    @apply btn-premium bg-[#387E89] text-white hover:bg-[#2D6D76];
   }
   .btn-royal {
-    @apply btn-premium royal-gradient text-white hover:opacity-95 hover:shadow-royal;
+    @apply btn-premium bg-[#387E89] text-white hover:bg-[#2D6D76];
   }
   .input-premium {
     @apply w-full px-4 py-3 rounded-xl bg-white/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/50 focus:border-violet-500 transition-all duration-200;
@@ -128,6 +132,59 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@keyframes msgi-shimmer-sweep {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.msgi-shimmer {
+  background: linear-gradient(90deg, #eff2f0 25%, #e3eae6 50%, #eff2f0 75%);
+  background-size: 200% 100%;
+  animation: msgi-shimmer-sweep 1.4s ease-in-out infinite;
+}
+
+.msgi-loader-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.msgi-loader-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: #387E89;
+  animation: msgi-loader-dot-bounce 1.1s ease-in-out infinite;
+}
+
+.msgi-loader-dot:nth-child(2) {
+  background-color: #66C7C0;
+  animation-delay: 0.14s;
+}
+
+.msgi-loader-dot:nth-child(3) {
+  background-color: #F1A78C;
+  animation-delay: 0.28s;
+}
+
+@keyframes msgi-loader-dot-bounce {
+  0%, 60%, 100% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msgi-loader-dot {
+    animation: none;
+    opacity: 0.65;
+  }
 }
 
 @keyframes pageEnter {

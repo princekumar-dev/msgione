@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
@@ -18,6 +19,9 @@ app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
 }));
+
+// Gzip compression for API JSON & text responses
+app.use(compression());
 
 // Rate limiting - 100 requests per 15 minutes per IP
 const limiter = rateLimit({
@@ -84,11 +88,12 @@ app.use((req, res, next) => {
   next();
 });
 
-// JWT authentication middleware — applied to all /api routes except login/signup/health
+// JWT authentication middleware — applied to all /api routes except login/signup/health & public media
 app.use('/api', async (req, res, next) => {
   if (req.method === 'OPTIONS') return next();
   if ((req.path === '/auth/login' || req.path === '/auth/signup') && req.method === 'POST') return next();
   if (req.path === '/health') return next();
+  if (req.method === 'GET' && (req.path.startsWith('/users/avatar/') || req.path.startsWith('/users/cover/'))) return next();
   authenticate(req, res, next);
 });
 

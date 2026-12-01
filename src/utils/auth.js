@@ -54,10 +54,10 @@ export function getRoleLabel(role) {
 
 export function getRoleColor(role) {
   const colors = {
-    student: 'bg-blue-50 text-blue-700 border-blue-100',
-    faculty: 'bg-violet-50 text-violet-700 border-violet-100',
-    alumni: 'bg-gold-50 text-gold-700 border-gold-100',
-    admin: 'bg-slate-50 text-slate-700 border-slate-100',
+    student: 'bg-[#387E89]/10 text-[#387E89] border-[#387E89]/25',
+    faculty: 'bg-[#66C7C0]/18 text-[#245A62] border-[#66C7C0]/40',
+    alumni: 'bg-[#F1A78C]/22 text-[#8A4632] border-[#F1A78C]/45',
+    admin: 'bg-[#26363A]/8 text-[#26363A] border-[#E5EAE7]',
   };
   return colors[role] || colors.student;
 }
@@ -83,31 +83,31 @@ export function isBirthdayToday(dateOfBirth) {
 export function getRoleTheme(role) {
   const themes = {
     student: {
-      banner: 'bg-slate-900',
-      accentText: 'text-sky-700',
-      ring: 'ring-sky-400',
-      pill: 'bg-sky-50 text-sky-700 border-sky-200',
+      banner: 'bg-[#387E89]',
+      accentText: 'text-[#387E89]',
+      ring: 'ring-[#387E89]/40',
+      pill: 'bg-[#387E89]/10 text-[#387E89] border-[#387E89]/25',
       portalName: 'Student Hub',
     },
     faculty: {
-      banner: 'royal-gradient',
-      accentText: 'text-violet-700',
-      ring: 'ring-violet-400',
-      pill: 'bg-violet-50 text-violet-700 border-violet-200',
+      banner: 'bg-[#2D6D76]',
+      accentText: 'text-[#245A62]',
+      ring: 'ring-[#66C7C0]/50',
+      pill: 'bg-[#66C7C0]/18 text-[#245A62] border-[#66C7C0]/40',
       portalName: 'Faculty Portal',
     },
     alumni: {
-      banner: 'brand-gold-gradient',
-      accentText: 'text-amber-700',
-      ring: 'ring-amber-400',
-      pill: 'bg-amber-50 text-amber-800 border-amber-200',
+      banner: 'bg-[#387E89]',
+      accentText: 'text-[#8A4632]',
+      ring: 'ring-[#F1A78C]/50',
+      pill: 'bg-[#F1A78C]/22 text-[#8A4632] border-[#F1A78C]/45',
       portalName: 'Alumni Network',
     },
     admin: {
-      banner: 'bg-slate-800',
-      accentText: 'text-slate-700',
-      ring: 'ring-slate-400',
-      pill: 'bg-slate-100 text-slate-700 border-slate-200',
+      banner: 'bg-[#26363A]',
+      accentText: 'text-[#26363A]',
+      ring: 'ring-[#26363A]/30',
+      pill: 'bg-[#26363A]/8 text-[#26363A] border-[#E5EAE7]',
       portalName: 'Admin Console',
     },
   };

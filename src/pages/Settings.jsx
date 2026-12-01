@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   User as UserIcon,
@@ -13,10 +14,33 @@ import {
   Award,
   ExternalLink,
   Check,
+  Trash2,
+  ImagePlus,
+  X,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
+import { MsgiLoader, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
 import { useToast } from '../components/ToastContext.jsx';
+import { compressImageFile } from '../utils/imageCompress.js';
+import { MsgiSelect, MsgiDobSelector } from '../components/MsgiSelect.jsx';
+
+const DEPARTMENT_OPTIONS = [
+  { value: 'AI&DS', label: 'Artificial Intelligence & Data Science', sublabel: 'AI&DS' },
+  { value: 'CSE', label: 'Computer Science & Engineering', sublabel: 'CSE' },
+  { value: 'IT', label: 'Information Technology', sublabel: 'IT' },
+  { value: 'EEE', label: 'Electrical & Electronics Engineering', sublabel: 'EEE' },
+  { value: 'ECE', label: 'Electronics & Communication Engineering', sublabel: 'ECE' },
+  { value: 'CIVIL', label: 'Civil Engineering', sublabel: 'CIVIL' },
+  { value: 'MECH', label: 'Mechanical Engineering', sublabel: 'MECH' },
+  { value: 'Machine Learning', label: 'Machine Learning', sublabel: 'AIML' },
+  { value: 'Cyber Security', label: 'Cyber Security', sublabel: 'Cyber Security' },
+];
+
+const BATCH_OPTIONS = Array.from({ length: 36 }, (_, i) => {
+  const yr = String(2030 - i);
+  return { value: yr, label: yr };
+});
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -29,6 +53,8 @@ function readFileAsDataUrl(file) {
 
 export default function Settings({ user }) {
   const { showToast } = useToast();
+  const [photoModalField, setPhotoModalField] = useState(null);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
   const [form, setForm] = useState(() =>
     user
       ? {
@@ -48,8 +74,8 @@ export default function Settings({ user }) {
   const [emailNotifs, setEmailNotifs] = useState(
     () => localStorage.getItem('msgione_pref_email_notifs') !== 'false'
   );
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [loading, , finishProfileLoading] = useMinimumLoaderTime(true);
+  const [saving, startSaving, finishSaving] = useMinimumLoaderTime(false);
   const [saved, setSaved] = useState(false);
   const photoInputRef = useRef(null);
   const coverInputRef = useRef(null);
@@ -74,7 +100,7 @@ export default function Settings({ user }) {
     } catch (e) {
       console.error('Settings load error', e);
     } finally {
-      setLoading(false);
+      await finishProfileLoading();
     }
   };
 
@@ -87,22 +113,61 @@ export default function Settings({ user }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      showToast('Photo must be under 4 MB.', 'error');
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('Photo must be under 10 MB.', 'error');
       return;
     }
     try {
-      const url = await readFileAsDataUrl(file);
+      const url = await compressImageFile(
+        file,
+        field === 'coverPhoto'
+          ? { maxWidth: 1280, maxHeight: 480, quality: 0.8 }
+          : { maxWidth: 320, maxHeight: 320, quality: 0.82 }
+      );
       setForm((prev) => ({ ...prev, [field]: url }));
-      setSaved(false);
+      const res = await apiClient.put('/api/users/profile', { [field]: url });
+      if (res.success && res.user) {
+        const stored = JSON.parse(localStorage.getItem('msgione_user') || '{}');
+        localStorage.setItem('msgione_user', JSON.stringify({ ...stored, ...res.user }));
+        window.dispatchEvent(new Event('authStateChanged'));
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+        showToast(field === 'coverPhoto' ? 'Cover banner saved!' : 'Profile photo saved!');
+      } else {
+        setSaved(false);
+        showToast(res.error || 'Could not save photo.', 'error');
+      }
     } catch {
-      showToast('Could not read image file.', 'error');
+      showToast('Could not read or save image file.', 'error');
+    }
+  };
+
+  const handlePhotoRemove = async (field) => {
+    setRemovingPhoto(true);
+    try {
+      setForm((prev) => ({ ...prev, [field]: '' }));
+      const res = await apiClient.put('/api/users/profile', { [field]: '' });
+      if (res.success && res.user) {
+        const stored = JSON.parse(localStorage.getItem('msgione_user') || '{}');
+        localStorage.setItem('msgione_user', JSON.stringify({ ...stored, ...res.user, [field]: '' }));
+        window.dispatchEvent(new Event('authStateChanged'));
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+        showToast(field === 'coverPhoto' ? 'Cover banner removed.' : 'Profile photo removed.');
+        setPhotoModalField(null);
+      } else {
+        showToast(res.error || 'Could not remove photo.', 'error');
+      }
+    } catch {
+      showToast('Could not remove photo.', 'error');
+    } finally {
+      setRemovingPhoto(false);
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    startSaving();
     try {
       const skills = skillsText
         .split(',')
@@ -146,7 +211,7 @@ export default function Settings({ user }) {
     } catch (err) {
       showToast(err.data?.error || 'Update failed', 'error');
     } finally {
-      setSaving(false);
+      await finishSaving();
     }
   };
 
@@ -167,8 +232,8 @@ export default function Settings({ user }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[420px]">
-        <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-slate-900" />
+      <div className="flex min-h-[calc(100dvh-12rem)] items-center justify-center">
+        <MsgiLoader label="Loading settings…" />
       </div>
     );
   }
@@ -212,7 +277,7 @@ export default function Settings({ user }) {
               )}
               <button
                 type="button"
-                onClick={() => coverInputRef.current?.click()}
+                onClick={() => setPhotoModalField('coverPhoto')}
                 className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-black/55 hover:bg-black/75 text-white text-[11px] font-semibold flex items-center gap-1 backdrop-blur"
               >
                 <Camera className="h-3 w-3" /> Cover
@@ -241,7 +306,7 @@ export default function Settings({ user }) {
                 )}
                 <button
                   type="button"
-                  onClick={() => photoInputRef.current?.click()}
+                  onClick={() => setPhotoModalField('profilePhoto')}
                   className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-slate-900 text-white border-2 border-white flex items-center justify-center shadow hover:scale-105 transition-transform"
                   aria-label="Change profile photo"
                   title="Change profile photo"
@@ -353,12 +418,30 @@ export default function Settings({ user }) {
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Department</label>
-                <input name="department" className="input-premium text-sm" placeholder="CSE" value={form.department || ''} onChange={handleChange} />
+                <MsgiSelect
+                  value={form.department || ''}
+                  onChange={(val) => {
+                    setForm((prev) => ({ ...prev, department: val }));
+                    setSaved(false);
+                  }}
+                  options={DEPARTMENT_OPTIONS}
+                  placeholder="Select Department"
+                  icon={Building}
+                />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Batch / Year</label>
-                <input name="batch" className="input-premium text-sm" placeholder="2025" value={form.batch || ''} onChange={handleChange} />
+                <MsgiSelect
+                  value={form.batch || ''}
+                  onChange={(val) => {
+                    setForm((prev) => ({ ...prev, batch: val }));
+                    setSaved(false);
+                  }}
+                  options={BATCH_OPTIONS}
+                  placeholder="Select Batch"
+                  icon={GraduationCap}
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -374,9 +457,15 @@ export default function Settings({ user }) {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                 <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Date of Birth</label>
-                <input name="dateOfBirth" type="date" className="input-premium text-sm" value={form.dateOfBirth || ''} onChange={handleChange} />
+                <MsgiDobSelector
+                  value={form.dateOfBirth || ''}
+                  onChange={(val) => {
+                    setForm((prev) => ({ ...prev, dateOfBirth: val }));
+                    setSaved(false);
+                  }}
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -421,7 +510,7 @@ export default function Settings({ user }) {
               >
                 {saving ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    <MsgiLoader inline />
                     Saving…
                   </>
                 ) : saved ? (
@@ -438,6 +527,99 @@ export default function Settings({ user }) {
           </GlassPanel>
         </div>
       </form>
+
+      {photoModalField && createPortal(
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm animate-fadeIn"
+          onClick={() => setPhotoModalField(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-700 shadow-2xl overflow-hidden animate-slideUp"
+          >
+            <div className="px-5 py-4 border-b border-[#E5EAE7] dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-[#26363A] dark:text-white">
+                  {photoModalField === 'coverPhoto' ? 'Cover Banner' : 'Profile Photo'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {form[photoModalField] ? 'Update or remove your current photo' : 'Add a new photo to your profile'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoModalField(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {photoModalField === 'coverPhoto' ? (
+                <div className="w-full h-28 rounded-2xl overflow-hidden border border-[#E5EAE7] dark:border-slate-700">
+                  {form.coverPhoto ? (
+                    <img src={form.coverPhoto} alt="Cover preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full royal-gradient" />
+                  )}
+                </div>
+              ) : (
+                <div className="flex justify-center">
+                  {form.profilePhoto ? (
+                    <img
+                      src={form.profilePhoto}
+                      alt="Profile preview"
+                      className="w-24 h-24 rounded-full object-cover border-4 border-[#F7F8F5] dark:border-slate-800 shadow-md"
+                    />
+                  ) : (
+                    <div className="w-24 h-24 rounded-full bg-slate-900 text-white font-black text-2xl flex items-center justify-center border-4 border-[#F7F8F5] shadow-md">
+                      {initials}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetRef = photoModalField === 'coverPhoto' ? coverInputRef : photoInputRef;
+                    setPhotoModalField(null);
+                    targetRef.current?.click();
+                  }}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-[#387E89] hover:bg-[#2D6D76] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  {form[photoModalField] ? 'Update Photo' : 'Add Photo'}
+                </button>
+
+                {form[photoModalField] && (
+                  <button
+                    type="button"
+                    disabled={removingPhoto}
+                    onClick={() => handlePhotoRemove(photoModalField)}
+                    className="w-full py-2.5 px-4 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {removingPhoto ? 'Removing…' : 'Remove Photo'}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setPhotoModalField(null)}
+                  className="w-full py-2 px-4 rounded-2xl text-slate-500 hover:bg-[#F7F8F5] dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

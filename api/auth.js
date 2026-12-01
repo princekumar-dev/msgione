@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { User } from '../models.js';
 import { generateToken } from '../lib/auth.js';
+import { sanitizeUserMedia, toAvatarUrl, toCoverUrl } from './mediaHelper.js';
 
 export default async function authHandler(req, res) {
   if (req.method === 'POST' && req.path.endsWith('/login')) return handleLogin(req, res);
@@ -39,7 +40,6 @@ async function handleLogin(req, res) {
     }
 
     const token = generateToken(user);
-    const { password: _, ...userWithoutPassword } = user.toObject ? user.toObject() : user;
 
     return res.json({
       success: true,
@@ -57,8 +57,8 @@ async function handleLogin(req, res) {
         employeeId: user.employeeId,
         graduationYear: user.graduationYear,
         phoneNumber: user.phoneNumber,
-        profilePhoto: user.profilePhoto,
-        coverPhoto: user.coverPhoto,
+        profilePhoto: toAvatarUrl(user._id, user.profilePhoto, user.updatedAt),
+        coverPhoto: toCoverUrl(user._id, user.coverPhoto, user.updatedAt),
         bio: user.bio,
         skills: user.skills,
         interests: user.interests,
@@ -133,8 +133,8 @@ async function handleSignup(req, res) {
         employeeId: user.employeeId,
         graduationYear: user.graduationYear,
         phoneNumber: user.phoneNumber,
-        profilePhoto: user.profilePhoto,
-        coverPhoto: user.coverPhoto,
+        profilePhoto: toAvatarUrl(user._id, user.profilePhoto, user.updatedAt),
+        coverPhoto: toCoverUrl(user._id, user.coverPhoto, user.updatedAt),
         bio: user.bio,
         skills: user.skills,
         interests: user.interests,
@@ -162,7 +162,7 @@ async function handleVerify(req, res) {
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, error: 'User not found or deactivated' });
     }
-    return res.json({ success: true, user });
+    return res.json({ success: true, user: sanitizeUserMedia(user) });
   } catch (err) {
     return res.status(401).json({ success: false, error: 'Invalid token' });
   }

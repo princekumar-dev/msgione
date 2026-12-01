@@ -1,4 +1,5 @@
 import { Connection, User, Notification } from '../models.js';
+import { sanitizeUserMedia } from './mediaHelper.js';
 
 export default async function connectionsHandler(req, res) {
   if (req.method === 'POST' && req.path.endsWith('/send')) return sendConnection(req, res);
@@ -119,10 +120,10 @@ async function getMyConnections(req, res) {
     );
 
     const users = await User.find({ _id: { $in: partnerIds }, isActive: true })
-      .select('name role department batch section profilePhoto coverPhoto bio skills interests createdAt')
+      .select('name role department batch section profilePhoto bio skills interests createdAt updatedAt')
       .lean();
 
-    return res.json({ success: true, connections: users });
+    return res.json({ success: true, connections: users.map(sanitizeUserMedia) });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load connections' });
   }
@@ -133,9 +134,15 @@ async function getPendingConnections(req, res) {
     const pending = await Connection.find({
       recipientId: req.user.id,
       status: 'pending',
-    }).populate('requesterId', 'name role department batch profilePhoto').sort({ createdAt: -1 }).lean();
+    }).populate('requesterId', 'name role department batch profilePhoto updatedAt').sort({ createdAt: -1 }).lean();
 
-    return res.json({ success: true, pending });
+    return res.json({
+      success: true,
+      pending: pending.map((connection) => ({
+        ...connection,
+        requesterId: sanitizeUserMedia(connection.requesterId),
+      })),
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load pending requests' });
   }

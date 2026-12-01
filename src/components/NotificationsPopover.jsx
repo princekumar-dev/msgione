@@ -4,19 +4,21 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, UserCheck } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
+import { MsgiLoader, useMinimumLoaderTime } from './MsgiLoader.jsx';
 
 export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, anchorRight = 24, setUnreadCount }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState('all'); // 'all' | 'requests'
+  const [loading, startLoading, finishLoading] = useMinimumLoaderTime(false);
+  const [filter, setFilter] = useState('all'); // 'all' | 'requests' | 'birthdays'
   const [busyIds, setBusyIds] = useState({});
+  const [wishInputs, setWishInputs] = useState({});
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    setLoading(true);
+    startLoading();
     apiClient
       .get('/api/notifications?limit=50', { cache: false })
       .then((res) => {
@@ -27,12 +29,12 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) finishLoading();
       });
     return () => {
       active = false;
     };
-  }, [isOpen, setUnreadCount]);
+  }, [isOpen, setUnreadCount, startLoading, finishLoading]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -69,6 +71,14 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
     }
     onClose();
     const targetUrl = n.url || n.link;
+    if (targetUrl && targetUrl.startsWith('#birthday-letter')) {
+      window.dispatchEvent(new CustomEvent('msgione:openBirthdayLetter', { detail: { notificationId: n._id } }));
+      return;
+    }
+    if (targetUrl && targetUrl.startsWith('#birthday-friend-')) {
+      navigate(n.senderId ? `/profile/${n.senderId}` : '/birthday');
+      return;
+    }
     if (targetUrl) {
       navigate(targetUrl);
     } else if (n.type === 'message') {
@@ -79,6 +89,55 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       navigate('/birthday');
     } else {
       navigate('/dashboard');
+    }
+  };
+
+  const handleSendBirthdayWish = async (e, n) => {
+    e.stopPropagation();
+    if (!n.senderId || busyIds[n._id]) return;
+    setBusyIds((prev) => ({ ...prev, [n._id]: true }));
+    try {
+      const customMsg = (wishInputs[n._id] || '').trim();
+      const res = await apiClient.post(`/api/birthday/${n.senderId}/wish`, {
+        message: customMsg || undefined,
+      });
+      if (res.success) {
+        setNotifications((prev) =>
+          prev.map((item) =>
+            item._id === n._id ? { ...item, actionStatus: 'accepted', read: true } : item
+          )
+        );
+        if (!n.read) setUnreadCount?.((c) => Math.max(0, c - 1));
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+        showToast('Birthday wish sent to their notifications & chats! 🎂');
+      }
+    } catch {
+      showToast('Could not send birthday wish', 'error');
+    } finally {
+      setBusyIds((prev) => ({ ...prev, [n._id]: false }));
+    }
+  };
+
+  const handleAcknowledgeBirthday = async (e, n) => {
+    e.stopPropagation();
+    if (busyIds[n._id]) return;
+    setBusyIds((prev) => ({ ...prev, [n._id]: true }));
+    try {
+      const res = await apiClient.post(`/api/birthday/acknowledge/${n._id}`);
+      if (res.success) {
+        setNotifications((prev) =>
+          prev.map((item) =>
+            item._id === n._id ? { ...item, actionStatus: 'accepted', read: true } : item
+          )
+        );
+        if (!n.read) setUnreadCount?.((c) => Math.max(0, c - 1));
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+        showToast('Birthday wish acknowledged! 💖');
+      }
+    } catch {
+      showToast('Could not acknowledge wish', 'error');
+    } finally {
+      setBusyIds((prev) => ({ ...prev, [n._id]: false }));
     }
   };
 
@@ -153,10 +212,15 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
   const pendingRequestCount = notifications.filter(
     (n) => (n.type === 'connection' || n.type === 'connection_request') && n.actionStatus === 'pending'
   ).length;
+  const birthdayUnreadCount = notifications.filter(
+    (n) => (n.type === 'birthday' || n.type === 'birthday_wish') && (!n.read || n.actionStatus === 'pending')
+  ).length;
 
   const visibleNotifications =
     filter === 'requests'
       ? notifications.filter((n) => n.type === 'connection' || n.type === 'connection_request')
+      : filter === 'birthdays'
+      ? notifications.filter((n) => n.type === 'birthday' || n.type === 'birthday_wish')
       : notifications;
 
   return createPortal(
@@ -227,6 +291,17 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
           >
             Requests {pendingRequestCount > 0 ? `(${pendingRequestCount})` : ''}
           </button>
+          <button
+            type="button"
+            onClick={() => setFilter('birthdays')}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors inline-flex items-center gap-1 ${
+              filter === 'birthdays'
+                ? 'bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white shadow-sm'
+                : 'text-[#B54877] dark:text-pink-300 hover:bg-[#FCE7F3] dark:hover:bg-slate-700'
+            }`}
+          >
+            <Cake className="h-3 w-3" /> Birthdays {birthdayUnreadCount > 0 ? `(${birthdayUnreadCount})` : ''}
+          </button>
         </div>
 
         {/* Scrollable List */}
@@ -235,7 +310,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
           className="flex-1 min-h-[220px] overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-700/70"
         >
           {loading ? (
-            <div className="p-10 text-center text-xs text-slate-400">Loading notifications…</div>
+            <MsgiLoader label="Loading notifications…" size="sm" />
           ) : visibleNotifications.length === 0 ? (
             <div className="p-10 text-center">
               <div className="w-11 h-11 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center mx-auto mb-2.5">
@@ -252,6 +327,10 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                 (n.type === 'connection' || n.type === 'connection_request') &&
                 n.connectionId &&
                 n.actionStatus === 'pending';
+              const isBirthday = n.type === 'birthday' || n.type === 'birthday_wish';
+              const isBirthdayLetter = isBirthday && n.url?.startsWith('#birthday-letter');
+              const isFriendBirthday = isBirthday && n.url?.startsWith('#birthday-friend-');
+              const isReceivedWish = isBirthday && !isBirthdayLetter && !isFriendBirthday;
               const isBusy = !!busyIds[n._id];
 
               return (
@@ -266,11 +345,15 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                       handleClickNotification(n);
                     }
                   }}
-                  className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/50 ${
-                    !n.read ? 'bg-slate-50/90 dark:bg-slate-900/40' : ''
+                  className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors cursor-pointer ${
+                    isBirthday
+                      ? 'bg-gradient-to-r from-[#FFF6F9] to-[#FCEBF2] hover:from-[#FFF0F5] hover:to-[#FADCE9] dark:bg-rose-950/20'
+                      : `hover:bg-slate-50 dark:hover:bg-slate-700/50 ${!n.read ? 'bg-slate-50/90 dark:bg-slate-900/40' : ''}`
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                    isBirthday ? 'bg-white border border-[#F5C6D6] shadow-sm' : 'bg-slate-100 dark:bg-slate-700'
+                  }`}>
                     {getIcon(n.type)}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -340,6 +423,76 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                       <span className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">
                         Cancelled
                       </span>
+                    )}
+
+                    {/* MSGI ONE Pearly Pink Letter Card Action */}
+                    {isBirthdayLetter && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#F4C7D8] text-[#B54877] text-[10px] font-bold shadow-sm">
+                          <Cake className="h-3 w-3" /> Open Birthday Letter
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Friend's Birthday Reminder: Send Wish directly (notifies + sends to chat) */}
+                    {isFriendBirthday && (
+                      <div className="mt-2 space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                        {n.actionStatus === 'accepted' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-[#F4C7D8] text-[#B54877] text-[10px] font-bold">
+                            <Check className="h-3 w-3" /> Wish Sent to Notifications &amp; Chat
+                          </span>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={wishInputs[n._id] || ''}
+                              onChange={(e) => setWishInputs((prev) => ({ ...prev, [n._id]: e.target.value }))}
+                              placeholder="Write a birthday wish..."
+                              className="flex-1 min-w-0 px-2.5 py-1 rounded-xl bg-white border border-[#F4C7D8] text-[11px] text-[#5E233C] placeholder:text-[#B57B95] focus:outline-none focus:ring-1 focus:ring-[#EC7CA8]"
+                            />
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={(e) => handleSendBirthdayWish(e, n)}
+                              className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white text-[11px] font-bold hover:brightness-105 disabled:opacity-50 flex-shrink-0"
+                            >
+                              Send Wish 🎂
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Received Birthday Wish: Acknowledge + View in Chat */}
+                    {isReceivedWish && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        {n.actionStatus === 'accepted' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-[#F4C7D8] text-[#B54877] text-[10px] font-bold">
+                            <Check className="h-3 w-3" /> Acknowledged
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={(e) => handleAcknowledgeBirthday(e, n)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white text-[11px] font-bold hover:brightness-105 disabled:opacity-50"
+                          >
+                            <Heart className="h-3 w-3" /> Acknowledge
+                          </button>
+                        )}
+                        {n.senderId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              navigate(`/messages?user=${n.senderId}`);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-[#F4C7D8] text-[#7A2E4D] text-[11px] font-bold hover:bg-[#FFF0F5]"
+                          >
+                            <MessageSquare className="h-3 w-3" /> View in Chat
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                   {!n.read && <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0 mt-2" />}

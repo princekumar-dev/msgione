@@ -1,6 +1,26 @@
-import { User, Connection, Birthday, Post } from '../models.js';
+import mongoose from 'mongoose';
+import { LRUCache } from 'lru-cache';
+import { User, Connection, Birthday, Post, Story } from '../models.js';
+import {
+  attachPostUserMedia,
+  fetchUserMediaProfiles,
+  sanitizeAuthorAvatar,
+  sanitizeUserMedia,
+  toAvatarUrl,
+  userMediaProjectionStages,
+} from './mediaHelper.js';
+
+// In-memory LRU cache for decoded avatar/cover images (Instagram/CDN style)
+const mediaCache = new LRUCache({
+  max: 300,
+  maxSize: 64 * 1024 * 1024,
+  sizeCalculation: (entry) => entry.buf.byteLength,
+  ttl: 1000 * 60 * 15,
+});
 
 export default async function usersHandler(req, res) {
+  if (req.method === 'GET' && req.path.match(/\/avatar\/([^\/]+)$/)) return serveUserMedia(req, res, 'profilePhoto');
+  if (req.method === 'GET' && req.path.match(/\/cover\/([^\/]+)$/)) return serveUserMedia(req, res, 'coverPhoto');
   if (req.method === 'GET' && req.path.endsWith('/me')) return getMe(req, res);
   if (req.method === 'GET' && req.path.endsWith('/search')) return searchUsers(req, res);
   if (req.method === 'GET' && req.path.match(/\/user\/([^\/]+)\/posts$/)) return getUserPosts(req, res);
@@ -10,11 +30,55 @@ export default async function usersHandler(req, res) {
   return res.status(404).json({ success: false, error: 'User endpoint not found' });
 }
 
+async function serveUserMedia(req, res, field) {
+  try {
+    const userId = req.path.split('/').pop();
+    const cacheKey = `${field}:${userId}`;
+    let cached = mediaCache.get(cacheKey);
+
+    if (!cached) {
+      const user = await User.findById(userId).select(`${field} updatedAt`).lean();
+      const raw = user?.[field];
+      if (!raw) return res.status(404).end();
+
+      if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        return res.redirect(302, raw);
+      }
+
+      const match = raw.match(/^data:([^;]+);base64,(.+)$/);
+      if (!match) return res.status(404).end();
+
+      const mime = match[1];
+      const buf = Buffer.from(match[2], 'base64');
+      const ver = user.updatedAt ? new Date(user.updatedAt).getTime() : buf.length;
+      const etag = `"${field}-${userId}-${ver}"`;
+      cached = { mime, buf, etag };
+      mediaCache.set(cacheKey, cached);
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('ETag', cached.etag);
+
+    if (req.headers['if-none-match'] === cached.etag) {
+      return res.status(304).end();
+    }
+
+    res.setHeader('Content-Type', cached.mime);
+    return res.send(cached.buf);
+  } catch {
+    return res.status(404).end();
+  }
+}
+
 async function getMe(req, res) {
   try {
-    const user = await User.findById(req.user.id).select('-password').lean();
+    const [user] = await User.aggregate([
+      { $match: { _id: new mongoose.Types.ObjectId(req.user.id) } },
+      ...userMediaProjectionStages(),
+    ]);
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
-    return res.json({ success: true, user });
+    return res.json({ success: true, user: sanitizeUserMedia(user) });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to fetch profile' });
   }
@@ -38,7 +102,7 @@ async function searchUsers(req, res) {
     if (batch) filter.batch = batch;
 
     const users = await User.find(filter)
-      .select('name role department batch section rollNumber employeeId graduationYear profession company profilePhoto coverPhoto bio skills interests dateOfBirth location createdAt')
+      .select('name role department batch section rollNumber employeeId graduationYear profession company profilePhoto bio skills interests dateOfBirth location updatedAt createdAt')
       .sort({ name: 1 })
       .limit(Number(limit))
       .skip(Number(skip))
@@ -63,7 +127,11 @@ async function searchUsers(req, res) {
 
     const enriched = users.map(u => {
       const key = req.user.id + ':' + u._id.toString();
-      return { ...u, connectionStatus: connMap[key] || null, isSelf: u._id.toString() === req.user.id };
+      return {
+        ...sanitizeUserMedia(u),
+        connectionStatus: connMap[key] || null,
+        isSelf: u._id.toString() === req.user.id,
+      };
     });
 
     return res.json({ success: true, users: enriched, count: enriched.length });
@@ -76,19 +144,27 @@ async function searchUsers(req, res) {
 async function getUserById(req, res) {
   try {
     const userId = req.path.split('/').pop();
-    const user = await User.findById(userId).select('-password').lean();
+    const [[user], conn] = await Promise.all([
+      User.aggregate([
+        { $match: { _id: new mongoose.Types.ObjectId(userId) } },
+        ...userMediaProjectionStages(),
+      ]),
+      Connection.findOne({
+        $or: [
+          { requesterId: req.user.id, recipientId: userId },
+          { recipientId: req.user.id, requesterId: userId },
+        ],
+      }).lean(),
+    ]);
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
-
-    const conn = await Connection.findOne({
-      $or: [
-        { requesterId: req.user.id, recipientId: userId },
-        { recipientId: req.user.id, requesterId: userId },
-      ],
-    }).lean();
 
     return res.json({
       success: true,
-      user: { ...user, connectionStatus: conn ? conn.status : null, isSelf: userId === req.user.id },
+      user: {
+        ...sanitizeUserMedia(user),
+        connectionStatus: conn ? conn.status : null,
+        isSelf: userId === req.user.id,
+      },
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to fetch user' });
@@ -105,12 +181,40 @@ async function updateProfile(req, res) {
     Object.keys(updates).forEach(k => {
       if (allowed.includes(k)) set[k] = updates[k];
     });
+    if (typeof set.profilePhoto === 'string' && set.profilePhoto.startsWith(`/api/users/avatar/${req.user.id}`)) {
+      delete set.profilePhoto;
+    }
+    if (typeof set.coverPhoto === 'string' && set.coverPhoto.startsWith(`/api/users/cover/${req.user.id}`)) {
+      delete set.coverPhoto;
+    }
     set.updatedAt = new Date();
 
     const user = await User.findByIdAndUpdate(req.user.id, { $set: set }, { new: true }).select('-password').lean();
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
 
-    return res.json({ success: true, user });
+    if (set.profilePhoto !== undefined) mediaCache.delete(`profilePhoto:${req.user.id}`);
+    if (set.coverPhoto !== undefined) mediaCache.delete(`coverPhoto:${req.user.id}`);
+
+    // Sync denormalized author fields on existing posts, stories, and birthdays
+    const postStorySync = {};
+    const bdaySync = {};
+    if (set.name !== undefined) {
+      postStorySync.authorName = user.name;
+      bdaySync.userName = user.name;
+    }
+    if (set.profilePhoto !== undefined) {
+      postStorySync.authorPhoto = user.profilePhoto || '';
+      bdaySync.userPhoto = user.profilePhoto || '';
+    }
+    if (Object.keys(postStorySync).length > 0) {
+      await Promise.all([
+        Post.updateMany({ authorId: req.user.id }, { $set: postStorySync }),
+        Story.updateMany({ authorId: req.user.id }, { $set: postStorySync }),
+        Birthday.updateMany({ userId: req.user.id }, { $set: bdaySync }),
+      ]).catch(() => {});
+    }
+
+    return res.json({ success: true, user: sanitizeUserMedia(user) });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Update failed' });
   }
@@ -126,9 +230,20 @@ async function getBirthdays(req, res) {
     const birthdays = await Birthday.find({
       dateOfBirth: { $gte: today, $lt: tomorrow },
       isWished: false,
-    }).populate('userId', 'name role profilePhoto department batch').lean();
+    }).populate('userId', 'name role profilePhoto department batch updatedAt').lean();
 
-    return res.json({ success: true, birthdays });
+    return res.json({
+      success: true,
+      birthdays: birthdays.map((birthday) => ({
+        ...birthday,
+        userId: sanitizeUserMedia(birthday.userId),
+        userPhoto: toAvatarUrl(
+          birthday.userId?._id || birthday.userId,
+          birthday.userPhoto,
+          birthday.updatedAt || birthday.createdAt
+        ),
+      })),
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to fetch birthdays' });
   }
@@ -141,11 +256,21 @@ async function getUserPosts(req, res) {
     const targetId = !rawId || rawId === 'self' ? req.user.id : rawId;
 
     const posts = await Post.find({ authorId: targetId })
+      .select('-authorPhoto -comments.userPhoto')
       .sort({ createdAt: -1 })
       .limit(30)
       .lean();
 
-    return res.json({ success: true, posts });
+    const userIds = posts.flatMap((post) => [
+      post.authorId,
+      ...(Array.isArray(post.comments) ? post.comments.map((comment) => comment.userId) : []),
+    ]);
+    const userProfiles = await fetchUserMediaProfiles(userIds);
+
+    return res.json({
+      success: true,
+      posts: posts.map((post) => sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles))),
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to fetch user posts' });
   }

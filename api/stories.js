@@ -1,4 +1,5 @@
 import { Story, User, Conversation, Message, Notification } from '../models.js';
+import { sanitizeAuthorAvatar, toAvatarUrl } from './mediaHelper.js';
 
 export default async function storiesHandler(req, res) {
   if (req.method === 'GET') return getStories(req, res);
@@ -14,11 +15,11 @@ async function getStories(req, res) {
   try {
     const now = new Date();
     const stories = await Story.find({ expiresAt: { $gt: now } })
-      .populate('authorId', 'name role profilePhoto department batch')
+      .populate('authorId', 'name role profilePhoto department batch updatedAt')
       .sort({ createdAt: -1 })
       .limit(30)
       .lean();
-    return res.json({ success: true, stories });
+    return res.json({ success: true, stories: stories.map(sanitizeAuthorAvatar) });
   } catch (err) {
     console.error('Get stories error:', err);
     return res.status(500).json({ success: false, error: 'Failed to load stories' });
@@ -32,7 +33,7 @@ async function createStory(req, res) {
       return res.status(400).json({ success: false, error: 'Story media or caption is required' });
     }
 
-    const author = await User.findById(req.user.id).lean();
+    const author = await User.findById(req.user.id).select('name role profilePhoto updatedAt').lean();
     if (!author) return res.status(404).json({ success: false, error: 'Author not found' });
 
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -40,7 +41,7 @@ async function createStory(req, res) {
       authorId: req.user.id,
       authorName: author.name,
       authorRole: author.role,
-      authorPhoto: author.profilePhoto || '',
+      authorPhoto: toAvatarUrl(author._id, author.profilePhoto, author.updatedAt),
       mediaUrl,
       mediaType: mediaUrl ? (mediaType === 'video' ? 'video' : 'image') : 'text',
       caption: caption.trim(),
@@ -113,7 +114,7 @@ async function replyToStory(req, res) {
       return res.status(400).json({ success: false, error: 'Cannot reply to your own story' });
     }
 
-    const sender = await User.findById(req.user.id).select('name profilePhoto').lean();
+    const sender = await User.findById(req.user.id).select('name profilePhoto updatedAt').lean();
     const recipient = await User.findById(recipientId).select('name').lean();
 
     // Find or create 1:1 conversation
@@ -136,7 +137,7 @@ async function replyToStory(req, res) {
       conversationId: conversation._id,
       senderId: req.user.id,
       senderName: sender?.name || 'User',
-      senderPhoto: sender?.profilePhoto || '',
+      senderPhoto: sender ? toAvatarUrl(sender._id, sender.profilePhoto, sender.updatedAt) : '',
       text: messageText,
     });
 

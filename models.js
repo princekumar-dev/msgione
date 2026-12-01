@@ -39,7 +39,8 @@ const UserSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 UserSchema.index({ role: 1, isActive: 1, name: 1 });
-UserSchema.index({ email: 1 });
+UserSchema.index({ isActive: 1, name: 1 });
+UserSchema.index({ isActive: 1, dateOfBirth: 1 });
 UserSchema.index({ department: 1, role: 1 });
 UserSchema.index({ batch: 1, role: 1 });
 
@@ -77,7 +78,7 @@ const PostSchema = new mongoose.Schema({
     reactions: [{ type: String, enum: ['like', 'love', 'celebrate', 'support', 'insightful', 'funny'] }],
     createdAt: { type: Date, default: Date.now },
   }],
-  createdAt: { type: Date, default: Date.now, index: -1 },
+  createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 }, { timestamps: true });
 

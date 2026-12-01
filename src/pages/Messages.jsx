@@ -13,9 +13,12 @@ import {
   ExternalLink,
   ShieldCheck,
   MessageSquare,
+  Lock,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
+import { ChatListSkeleton } from '../components/MsgiLoader.jsx';
+import { encryptText, decryptText, encryptMediaList, decryptMediaList } from '../utils/e2ee.js';
 
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀', '🌟', '✨'];
 
@@ -50,11 +53,15 @@ export default function Messages({ user }) {
   const [sending, setSending] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const messagesEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
   const fileInputRef = useRef(null);
 
   const scrollToBottom = useCallback(() => {
     setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const el = messagesContainerRef.current;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      }
     }, 50);
   }, []);
 
@@ -66,7 +73,25 @@ export default function Messages({ user }) {
         apiClient.get('/api/users/search?limit=15', { cache: false }),
       ]);
       if (convRes.status === 'fulfilled' && convRes.value?.success) {
-        const list = convRes.value.conversations || [];
+        const rawList = convRes.value.conversations || [];
+        const list = await Promise.all(
+          rawList.map(async (conv) => {
+            const participants = conv.participants || conv.partners?.map((p) => p._id) || [];
+            if (typeof conv.lastMessage === 'string') {
+              return { ...conv, lastMessage: await decryptText(conv.lastMessage, conv._id, participants) };
+            }
+            if (conv.lastMessage && typeof conv.lastMessage === 'object' && conv.lastMessage.text) {
+              return {
+                ...conv,
+                lastMessage: {
+                  ...conv.lastMessage,
+                  text: await decryptText(conv.lastMessage.text, conv._id, participants),
+                },
+              };
+            }
+            return conv;
+          })
+        );
         setConversations(list);
         if (id && id !== 'messages') {
           setActiveConvId(id);
@@ -121,7 +146,16 @@ export default function Messages({ user }) {
     try {
       const res = await apiClient.get(`/api/messages/conversation/${convId}/messages`, { cache: false });
       if (res.success) {
-        setMessages(res.messages || []);
+        const convObj = conversations.find((c) => c._id === convId);
+        const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
+        const decrypted = await Promise.all(
+          (res.messages || []).map(async (m) => ({
+            ...m,
+            text: m.text ? await decryptText(m.text, convId, participants) : m.text,
+            media: m.media?.length ? await decryptMediaList(m.media, convId, participants) : m.media,
+          }))
+        );
+        setMessages(decrypted);
         setConversations((prev) => {
           const hadUnread = prev.some((c) => c._id === convId && (c.unreadCount || 0) > 0);
           if (!hadUnread) return prev;
@@ -133,7 +167,7 @@ export default function Messages({ user }) {
     } catch (e) {
       console.error('Messages error', e);
     }
-  }, [scrollToBottom]);
+  }, [scrollToBottom, conversations, currentUserId]);
 
   useEffect(() => {
     loadConversations();
@@ -215,19 +249,30 @@ export default function Messages({ user }) {
 
     setSending(true);
     try {
+      const plainText = input.trim();
+      const plainMedia = media.map((m) => ({ url: m.url, type: m.type, fileName: m.fileName }));
+      const convObj = conversations.find((c) => c._id === activeConvId);
+      const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
+
+      const [cipherText, cipherMedia] = await Promise.all([
+        plainText ? encryptText(plainText, activeConvId, participants) : Promise.resolve(''),
+        plainMedia.length > 0 ? encryptMediaList(plainMedia, activeConvId, participants) : Promise.resolve([]),
+      ]);
+
       const res = await apiClient.post(`/api/messages/conversation/${activeConvId}/send`, {
-        text: input.trim(),
-        media: media.map((m) => ({ url: m.url, type: m.type, fileName: m.fileName })),
+        text: cipherText,
+        media: cipherMedia,
       });
       if (res.success && res.message) {
+        const localMessage = { ...res.message, text: plainText, media: plainMedia };
         setInput('');
         setMedia([]);
         setEmojiPickerOpen(false);
-        setMessages((prev) => [...prev, res.message]);
+        setMessages((prev) => [...prev, localMessage]);
         setConversations((prev) =>
           prev.map((c) =>
             c._id === activeConvId
-              ? { ...c, lastMessage: res.message, lastMessageAt: res.message.createdAt }
+              ? { ...c, lastMessage: localMessage, lastMessageAt: res.message.createdAt }
               : c
           )
         );
@@ -267,34 +312,34 @@ export default function Messages({ user }) {
   const activeThemeKey = activeConvObj?.isGroup ? 'group' : activePartner?.role || 'student';
   const ROLE_CHAT_THEMES = {
     alumni: {
-      header: 'bg-gradient-to-r from-amber-50/80 via-white to-white dark:from-amber-950/30 dark:via-slate-900 dark:to-slate-900 border-b-amber-200/70',
-      canvas: 'bg-amber-50/45 bg-[radial-gradient(#d9770635_1px,transparent_1px)] [background-size:20px_20px] dark:bg-amber-950/15',
-      card: 'border-amber-200/80 ring-1 ring-amber-400/20',
-      avatar: 'brand-gold-gradient text-white',
+      header: 'bg-white dark:bg-slate-900 border-b-[#F1A78C]/40',
+      canvas: 'bg-[#FDF9F7] bg-[radial-gradient(#F1A78C40_1px,transparent_1px)] [background-size:20px_20px] dark:bg-slate-950',
+      card: 'border-[#F1A78C]/40 shadow-sm',
+      avatar: 'bg-[#387E89] text-white',
     },
     faculty: {
-      header: 'bg-gradient-to-r from-indigo-50/80 via-white to-white dark:from-indigo-950/30 dark:via-slate-900 dark:to-slate-900 border-b-indigo-200/70',
-      canvas: 'bg-indigo-50/45 bg-[radial-gradient(#4f46e533_1px,transparent_1px)] [background-size:20px_20px] dark:bg-indigo-950/15',
-      card: 'border-indigo-200/80 ring-1 ring-indigo-400/20',
-      avatar: 'royal-gradient text-amber-300',
+      header: 'bg-white dark:bg-slate-900 border-b-[#66C7C0]/50',
+      canvas: 'bg-[#F5FAF9] bg-[radial-gradient(#66C7C045_1px,transparent_1px)] [background-size:20px_20px] dark:bg-slate-950',
+      card: 'border-[#66C7C0]/45 shadow-sm',
+      avatar: 'bg-[#2D6D76] text-white',
     },
     student: {
-      header: 'bg-gradient-to-r from-sky-50/80 via-white to-white dark:from-sky-950/30 dark:via-slate-900 dark:to-slate-900 border-b-sky-200/70',
-      canvas: 'bg-sky-50/45 bg-[radial-gradient(#0284c733_1px,transparent_1px)] [background-size:20px_20px] dark:bg-sky-950/15',
-      card: 'border-sky-200/80 ring-1 ring-sky-400/20',
-      avatar: 'bg-gradient-to-br from-sky-600 to-blue-700 text-white',
+      header: 'bg-white dark:bg-slate-900 border-b-[#E5EAE7]',
+      canvas: 'bg-[#F7F8F5] bg-[radial-gradient(#387E8928_1px,transparent_1px)] [background-size:20px_20px] dark:bg-slate-950',
+      card: 'border-[#E5EAE7] shadow-sm',
+      avatar: 'bg-[#387E89] text-white',
     },
     admin: {
-      header: 'bg-gradient-to-r from-emerald-50/80 via-white to-white dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border-b-emerald-200/70',
-      canvas: 'bg-emerald-50/40 bg-[radial-gradient(#05966933_1px,transparent_1px)] [background-size:20px_20px] dark:bg-emerald-950/15',
-      card: 'border-emerald-200/80 ring-1 ring-emerald-400/20',
-      avatar: 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white',
+      header: 'bg-white dark:bg-slate-900 border-b-[#E5EAE7]',
+      canvas: 'bg-[#F7F8F5] bg-[radial-gradient(#26363A20_1px,transparent_1px)] [background-size:20px_20px] dark:bg-slate-950',
+      card: 'border-[#E5EAE7] shadow-sm',
+      avatar: 'bg-[#26363A] text-white',
     },
     group: {
-      header: 'bg-gradient-to-r from-violet-50/80 via-white to-white dark:from-violet-950/30 dark:via-slate-900 dark:to-slate-900 border-b-violet-200/70',
-      canvas: 'bg-violet-50/40 bg-[radial-gradient(#7c3aed33_1px,transparent_1px)] [background-size:20px_20px] dark:bg-violet-950/15',
-      card: 'border-violet-200/80 ring-1 ring-violet-400/20',
-      avatar: 'royal-gradient text-amber-300',
+      header: 'bg-white dark:bg-slate-900 border-b-[#66C7C0]/45',
+      canvas: 'bg-[#F7F8F5] bg-[radial-gradient(#66C7C035_1px,transparent_1px)] [background-size:20px_20px] dark:bg-slate-950',
+      card: 'border-[#E5EAE7] shadow-sm',
+      avatar: 'bg-[#387E89] text-white',
     },
   };
   const chatTheme = ROLE_CHAT_THEMES[activeThemeKey] || ROLE_CHAT_THEMES.student;
@@ -312,7 +357,13 @@ export default function Messages({ user }) {
 
   return (
     <div className="max-w-7xl mx-auto">
-      <div className="glass-panel overflow-hidden flex h-[calc(100dvh-152px)] lg:h-[calc(100vh-136px)] min-h-[460px] shadow-xl">
+      <div
+        className={`${
+          activeConvId
+            ? 'fixed inset-0 z-[95] rounded-none border-0 h-[100dvh] md:static md:z-auto md:glass-panel md:h-[calc(100vh-136px)] md:min-h-[460px] md:shadow-xl'
+            : 'glass-panel h-[calc(100dvh-152px)] lg:h-[calc(100vh-136px)] md:min-h-[460px] shadow-xl'
+        } overflow-hidden flex bg-white dark:bg-slate-950`}
+      >
         {/* Left Sidebar: MSGI ONE Chats & Network */}
         <aside
           className={`${
@@ -369,8 +420,8 @@ export default function Messages({ user }) {
                   onClick={() => setRoleFilter(t.id)}
                   className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                     roleFilter === t.id
-                      ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-[#387E89] text-white shadow-sm'
+                      : 'text-slate-500 hover:text-[#387E89] dark:hover:text-white'
                   }`}
                 >
                   {t.label}
@@ -480,7 +531,7 @@ export default function Messages({ user }) {
           {/* Conversations + Connected People List */}
           <div data-lenis-prevent className="flex-1 overflow-y-auto no-scrollbar divide-y divide-slate-100/80 dark:divide-slate-800/80">
             {loading ? (
-              <div className="p-8 text-center text-xs text-slate-400">Loading chats…</div>
+              <ChatListSkeleton />
             ) : (
               <>
                 {filteredConversations.map((conv) => {
@@ -605,11 +656,11 @@ export default function Messages({ user }) {
         </aside>
 
         {/* Right Pane: Premium MSGI ONE Chat Window */}
-        <section className={`${activeConvId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 bg-slate-50/70 dark:bg-slate-950/70`}>
+        <section className={`${activeConvId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 min-h-0 bg-slate-50/70 dark:bg-slate-950/70`}>
           {activeConvId && (activePartner || activeConvObj?.isGroup) ? (
             <>
               {/* Chat Header */}
-              <div className={`flex items-center justify-between gap-2.5 px-3.5 sm:px-5 py-3 border-b dark:border-slate-800 ${chatTheme.header}`}>
+              <div className={`flex-shrink-0 flex items-center justify-between gap-2.5 px-3.5 sm:px-5 py-3 border-b dark:border-slate-800 ${chatTheme.header}`}>
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                   <button
                     type="button"
@@ -645,8 +696,9 @@ export default function Messages({ user }) {
                             {getRoleLabel(activePartner.role)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                          {[activePartner?.department, activePartner?.batch].filter(Boolean).join(' · ') || 'MSGI ONE Member'}
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate flex items-center gap-1">
+                          <span>{[activePartner?.department, activePartner?.batch].filter(Boolean).join(' · ') || 'MSGI ONE Member'}</span>
+                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] text-[#387E89] font-semibold">· <Lock className="h-2.5 w-2.5" /> Encrypted</span>
                         </p>
                       </div>
                     </Link>
@@ -675,6 +727,7 @@ export default function Messages({ user }) {
 
               {/* Messages Area */}
               <div
+                ref={messagesContainerRef}
                 data-lenis-prevent
                 className={`flex-1 overflow-y-auto no-scrollbar overscroll-contain p-4 sm:p-6 space-y-3 transition-colors duration-300 ${chatTheme.canvas}`}
               >
@@ -690,6 +743,9 @@ export default function Messages({ user }) {
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Say hello and start a conversation on MSGI ONE
+                        </p>
+                        <p className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#387E89] bg-[#387E89]/10 px-2.5 py-0.5 rounded-full mt-2">
+                          <Lock className="h-2.5 w-2.5" /> Messages are end-to-end encrypted
                         </p>
                       </div>
                       <div className="flex flex-wrap justify-center gap-1.5 pt-1">
@@ -767,7 +823,7 @@ export default function Messages({ user }) {
               {/* Composer */}
               <form
                 onSubmit={sendMessage}
-                className="relative flex items-center gap-2 px-4 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95"
+                className="relative flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 sm:py-3 border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95"
               >
                 {emojiPickerOpen && (
                   <div className="absolute bottom-full left-4 mb-2 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-glass-lg p-2 grid grid-cols-6 gap-1 z-20">
@@ -790,7 +846,7 @@ export default function Messages({ user }) {
                 <button
                   type="button"
                   onClick={() => setEmojiPickerOpen((v) => !v)}
-                  className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
                   aria-label="Emoji"
                 >
                   <Smile className="h-5 w-5" />
@@ -799,7 +855,7 @@ export default function Messages({ user }) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
                   aria-label="Attach photo or video"
                 >
                   <Paperclip className="h-5 w-5" />
@@ -824,7 +880,7 @@ export default function Messages({ user }) {
                 <button
                   type="submit"
                   disabled={sending || (!input.trim() && media.length === 0)}
-                  className="h-10 w-10 rounded-full royal-gradient text-amber-300 shadow-md hover:opacity-95 disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:shadow-none flex items-center justify-center transition-all flex-shrink-0"
+                  className="h-10 w-10 rounded-full bg-[#387E89] hover:bg-[#2D6D76] text-white shadow-sm disabled:bg-[#E5EAE7] disabled:text-[#26363A]/40 disabled:shadow-none flex items-center justify-center transition-all flex-shrink-0"
                   aria-label="Send message"
                 >
                   <Send className="h-4 w-4" />

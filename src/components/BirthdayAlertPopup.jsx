@@ -3,36 +3,65 @@ import { Link } from 'react-router-dom';
 import { Cake, X, Gift, Check, ArrowRight } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { getRoleLabel } from '../utils/auth.js';
+import BirthdayLetterModal from './BirthdayLetterModal.jsx';
+
+function isTodayDate(dateVal) {
+  if (!dateVal) return false;
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return false;
+  const now = new Date();
+  return d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+}
 
 export default function BirthdayAlertPopup({ user }) {
   const userId = user?.id || user?._id;
   const [birthdays, setBirthdays] = useState([]);
   const [visible, setVisible] = useState(false);
   const [wishedIds, setWishedIds] = useState({});
+  const [letterOpen, setLetterOpen] = useState(false);
+  const [letterNotifId, setLetterNotifId] = useState(null);
 
   const todayKey = new Date().toISOString().slice(0, 10);
   const storageKey = userId ? `msgione_bday_alert_${userId}_${todayKey}` : null;
+  const letterSeenKey = userId ? `msgione_bday_letter_seen_${userId}_${todayKey}` : null;
+
+  useEffect(() => {
+    const onOpenLetter = (e) => {
+      setLetterNotifId(e.detail?.notificationId || null);
+      setLetterOpen(true);
+    };
+    window.addEventListener('msgione:openBirthdayLetter', onOpenLetter);
+    return () => window.removeEventListener('msgione:openBirthdayLetter', onOpenLetter);
+  }, []);
 
   useEffect(() => {
     if (!userId || !storageKey) return;
-    if (localStorage.getItem(storageKey) === 'dismissed') return;
 
     let active = true;
     apiClient
       .get('/api/birthday/today', { cache: false })
       .then((res) => {
         if (!active || !res?.success) return;
-        const others = (res.birthdays || []).filter((b) => !b.isSelf);
-        if (others.length > 0) {
+        const list = res.birthdays || [];
+        const isMyBirthday = list.some((b) => b.isSelf) || isTodayDate(user?.dateOfBirth);
+
+        if (isMyBirthday && letterSeenKey && localStorage.getItem(letterSeenKey) !== 'seen') {
+          localStorage.setItem(letterSeenKey, 'seen');
+          setLetterOpen(true);
+        }
+
+        const others = list.filter((b) => !b.isSelf);
+        if (others.length > 0 && localStorage.getItem(storageKey) !== 'dismissed') {
           setBirthdays(others);
           setVisible(true);
         }
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [userId, storageKey]);
+  }, [userId, storageKey, letterSeenKey, user?.dateOfBirth]);
 
   const handleDismiss = () => {
     if (storageKey) localStorage.setItem(storageKey, 'dismissed');
@@ -52,12 +81,18 @@ export default function BirthdayAlertPopup({ user }) {
     }
   };
 
-  if (!visible || birthdays.length === 0) return null;
-
   return (
-    <div className="fixed bottom-24 right-4 md:bottom-8 md:right-24 z-[95] w-[calc(100vw-2rem)] max-w-sm animate-slideUp">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-amber-200 dark:border-amber-800/60 shadow-2xl overflow-hidden">
-        <div className="px-4 py-3 bg-gradient-to-r from-amber-500 via-rose-500 to-violet-600 text-white flex items-center justify-between">
+    <>
+      <BirthdayLetterModal
+        isOpen={letterOpen}
+        onClose={() => setLetterOpen(false)}
+        user={user}
+        notificationId={letterNotifId}
+      />
+      {visible && birthdays.length > 0 && (
+        <div className="fixed bottom-24 right-4 md:bottom-8 md:right-24 z-[95] w-[calc(100vw-2rem)] max-w-sm animate-slideUp">
+          <div className="bg-[#FFF9FB] dark:bg-slate-900 rounded-3xl border border-[#F5C6D6] dark:border-rose-800/60 shadow-2xl overflow-hidden">
+            <div className="px-4 py-3 bg-gradient-to-r from-[#EC7CA8] via-[#F472B6] to-[#E88B6B] text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Cake className="h-4 w-4" />
             <span className="text-xs font-black tracking-wide uppercase">
@@ -132,16 +167,18 @@ export default function BirthdayAlertPopup({ user }) {
           <button type="button" onClick={handleDismiss} className="text-[11px] font-semibold text-slate-500 hover:text-slate-700">
             Dismiss
           </button>
-          <Link
-            to="/birthday"
-            onClick={handleDismiss}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-900 dark:text-white hover:underline"
-          >
-            Celebrate all <ArrowRight className="h-3 w-3" />
-          </Link>
+            <Link
+              to="/birthday"
+              onClick={handleDismiss}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#9D3A65] dark:text-white hover:underline"
+            >
+              Celebrate all <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
       </div>
-    </div>
+      )}
+    </>
   );
 }
 

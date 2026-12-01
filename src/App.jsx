@@ -13,13 +13,20 @@ import Feed from './pages/Feed.jsx';
 import Profile from './pages/Profile.jsx';
 import Connections from './pages/Connections.jsx';
 import Messages from './pages/Messages.jsx';
+import Jobs from './pages/Jobs.jsx';
+import Saved from './pages/Saved.jsx';
 import Birthday from './pages/Birthday.jsx';
 import Settings from './pages/Settings.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { getToken, getUser, getDashboardPath } from './utils/auth.js';
+import { MsgiLoader, useMinimumLoaderTime } from './components/MsgiLoader.jsx';
 
 function AnimatedMain({ children }) {
   const location = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [location.pathname]);
+
   return (
     <main
       key={location.pathname}
@@ -52,6 +59,7 @@ function ProtectedRoute({ children, roles }) {
 export default function App() {
   const [isAuth, setIsAuth] = useState(false);
   const [user, setUser] = useState(null);
+  const [authLoading, , finishAuthLoading] = useMinimumLoaderTime(true);
 
   useEffect(() => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -73,11 +81,20 @@ export default function App() {
       const usr = getUser();
       setIsAuth(!!(tok && usr));
       setUser(usr);
+      finishAuthLoading();
     };
     check();
     window.addEventListener('authStateChanged', check);
     return () => window.removeEventListener('authStateChanged', check);
   }, []);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F8F5] dark:bg-slate-950">
+        <MsgiLoader label="Preparing MSGI ONE" />
+      </div>
+    );
+  }
 
   if (!isAuth) {
     return (
@@ -99,7 +116,7 @@ export default function App() {
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <div
           data-role={user?.role || 'student'}
-          className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-violet-500 selection:text-white"
+          className="min-h-screen w-full overflow-x-hidden bg-[#F7F8F5] dark:bg-slate-950 text-[#26363A] dark:text-slate-100 selection:bg-[#387E89] selection:text-white"
         >
           <Header user={user} onLogout={() => { setIsAuth(false); setUser(null); }} />
           <AnimatedMain>
@@ -112,6 +129,8 @@ export default function App() {
               <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
               <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
               <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+              <Route path="/jobs" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
+              <Route path="/saved" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Saved user={user} /></ProtectedRoute>} />
               <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />
               <Route path="/settings" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Settings user={user} /></ProtectedRoute>} />
               <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Dashboard user={user} adminView /></ProtectedRoute>} />

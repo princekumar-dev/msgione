@@ -2,6 +2,7 @@ import { getToken } from './auth';
 
 const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/+$/, '');
 const API_BASE_PATH = new URL(API_BASE || '/', 'http://localhost').pathname.replace(/\/+$/, '');
+const inFlightGetRequests = new Map();
 
 export default {
   async get(path, options = {}) {
@@ -33,25 +34,51 @@ export default {
     } else if (typeof fetchOpts.cache === 'boolean') {
       delete fetchOpts.cache;
     }
-    const res = await fetch(`${API_BASE}${requestPath}`, {
-      ...fetchOpts,
-      headers,
-      body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined,
-    });
+    const url = `${API_BASE}${requestPath}`;
+    const method = (fetchOpts.method || 'GET').toUpperCase();
+    const canDeduplicate = method === 'GET' && !fetchOpts.signal;
+    const headerKey = Object.entries(headers)
+      .map(([name, value]) => [name.toLowerCase(), String(value)])
+      .sort(([left], [right]) => left.localeCompare(right));
+    const requestKey = canDeduplicate
+      ? JSON.stringify([url, headerKey, fetchOpts.credentials || '', fetchOpts.mode || ''])
+      : null;
 
-    let data;
+    if (requestKey && inFlightGetRequests.has(requestKey)) {
+      return inFlightGetRequests.get(requestKey);
+    }
+
+    const requestPromise = (async () => {
+      const res = await fetch(url, {
+        ...fetchOpts,
+        headers,
+        body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined,
+      });
+
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+
+      if (!res.ok) {
+        const err = new Error(data.error || 'Request failed');
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    })();
+
+    if (!requestKey) return requestPromise;
+    inFlightGetRequests.set(requestKey, requestPromise);
     try {
-      data = await res.json();
-    } catch {
-      data = {};
+      return await requestPromise;
+    } finally {
+      if (inFlightGetRequests.get(requestKey) === requestPromise) {
+        inFlightGetRequests.delete(requestKey);
+      }
     }
-
-    if (!res.ok) {
-      const err = new Error(data.error || 'Request failed');
-      err.status = res.status;
-      err.data = data;
-      throw err;
-    }
-    return data;
   },
 };

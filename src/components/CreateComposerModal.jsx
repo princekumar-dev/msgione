@@ -30,14 +30,7 @@ const GRADIENTS = [
   'from-pink-600 via-rose-600 to-amber-500',
 ];
 
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
+import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js';
 
 export default function CreateComposerModal({
   isOpen,
@@ -116,7 +109,9 @@ export default function CreateComposerModal({
         continue;
       }
       try {
-        const url = await readFileAsDataUrl(file);
+        const url = isImage
+          ? await compressImageFile(file, { maxWidth: 1440, maxHeight: 1440, quality: 0.82 })
+          : await readFileAsDataUrl(file);
         added.push({ url, type: isVideo ? 'video' : 'image', name: file.name });
       } catch {
         setError(`Could not read "${file.name}".`);
@@ -135,9 +130,12 @@ export default function CreateComposerModal({
     }
     setError(null);
     try {
-      const url = await readFileAsDataUrl(file);
+      const isVideo = file.type.startsWith('video/');
+      const url = isVideo
+        ? await readFileAsDataUrl(file)
+        : await compressImageFile(file, { maxWidth: 1080, maxHeight: 1920, quality: 0.82 });
       setStoryMediaUrl(url);
-      setStoryMediaType(file.type.startsWith('video/') ? 'video' : 'image');
+      setStoryMediaType(isVideo ? 'video' : 'image');
     } catch {
       setError('Could not load story file.');
     }
@@ -211,18 +209,18 @@ export default function CreateComposerModal({
   const categoryMeta = {
     event: {
       label: '📅 Event',
-      cls: 'bg-sky-100/80 text-sky-800 border-sky-200',
-      cardCls: 'bg-sky-50/70 dark:bg-sky-950/25 border-sky-200/90 border-l-4 border-l-sky-500',
+      cls: 'bg-[#387E89]/10 text-[#387E89] border-[#387E89]/25',
+      cardCls: 'bg-white dark:bg-slate-900 border-[#E5EAE7] border-l-[3px] border-l-[#387E89]',
     },
     opportunity: {
       label: '💼 Opportunity',
-      cls: 'bg-amber-100/80 text-amber-900 border-amber-200',
-      cardCls: 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-200/90 border-l-4 border-l-amber-500',
+      cls: 'bg-[#F1A78C]/20 text-[#8A4632] border-[#F1A78C]/45',
+      cardCls: 'bg-white dark:bg-slate-900 border-[#E5EAE7] border-l-[3px] border-l-[#F1A78C]',
     },
     achievement: {
       label: '🏆 Achievement',
-      cls: 'bg-emerald-100/80 text-emerald-800 border-emerald-200',
-      cardCls: 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/90 border-l-4 border-l-emerald-500',
+      cls: 'bg-[#66C7C0]/18 text-[#245A62] border-[#66C7C0]/40',
+      cardCls: 'bg-white dark:bg-slate-900 border-[#E5EAE7] border-l-[3px] border-l-[#66C7C0]',
     },
   };
   const tagBadge = categoryMeta[category];

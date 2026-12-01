@@ -3,6 +3,7 @@ import apiClient from '../utils/apiClient.js';
 import CreatePost from '../components/CreatePost.jsx';
 import PostCard from '../components/PostCard.jsx';
 import GlassPanel from '../components/GlassPanel.jsx';
+import { PostsOnlySkeleton } from '../components/MsgiLoader.jsx';
 
 export default function Feed({ user }) {
   const [posts, setPosts] = useState([]);
@@ -29,11 +30,7 @@ export default function Feed({ user }) {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[500px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-violet-600"></div>
-      </div>
-    );
+    return <PostsOnlySkeleton count={3} />;
   }
 
   return (

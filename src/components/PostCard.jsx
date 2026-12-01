@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, MessageCircle, Share2, Check, X } from 'lucide-react';
+import { Heart, MessageCircle, Share2, Check, X, Volume2, VolumeX, Bookmark } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
@@ -18,12 +18,37 @@ export default function PostCard({ post, currentUser }) {
   const [commenting, setCommenting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState(null);
+  const [isMuted, setIsMuted] = useState(true);
+  const storageKey = `msgione_saved_items_${currentUserId || 'guest'}`;
+  const [saved, setSaved] = useState(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      return Array.isArray(list) && list.some((item) => item._id === post._id);
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSave = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      const arr = Array.isArray(list) ? list : [];
+      const exists = arr.some((item) => item._id === post._id);
+      const next = exists ? arr.filter((item) => item._id !== post._id) : [post, ...arr];
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSaved(!exists);
+      window.dispatchEvent(new CustomEvent('msgione:savedUpdated'));
+      showToast(!exists ? 'Saved to Saved Posts' : 'Removed from Saved Posts');
+    } catch {
+      setSaved((s) => !s);
+    }
+  };
 
   const authorObj = typeof post.authorId === 'object' && post.authorId !== null ? post.authorId : null;
   const authorId = authorObj?._id || post.authorId;
-  const authorName = post.authorName || authorObj?.name || 'Campus Member';
-  const authorRole = post.authorRole || authorObj?.role || 'student';
-  const authorPhoto = post.authorPhoto || authorObj?.profilePhoto || '';
+  const authorName = authorObj?.name || post.authorName || 'Campus Member';
+  const authorRole = authorObj?.role || post.authorRole || 'student';
+  const authorPhoto = authorObj?.profilePhoto || post.authorPhoto || '';
   const authorMeta = [authorObj?.department, authorObj?.batch].filter(Boolean).join(' · ');
 
   const initials = authorName
@@ -103,18 +128,18 @@ export default function PostCard({ post, currentUser }) {
   const categoryMeta = {
     event: {
       label: '📅 Event',
-      cls: 'bg-sky-100/80 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-800',
-      cardCls: 'bg-sky-50/70 dark:bg-sky-950/25 border-sky-200/90 dark:border-sky-800/60 border-l-4 border-l-sky-500',
+      cls: 'bg-[#387E89]/10 text-[#387E89] border-[#387E89]/25 dark:bg-[#387E89]/25 dark:text-[#66C7C0]',
+      cardCls: 'bg-white dark:bg-slate-900 border-[#E5EAE7] dark:border-slate-800 border-l-[3px] border-l-[#387E89]',
     },
     opportunity: {
       label: '💼 Opportunity',
-      cls: 'bg-amber-100/80 text-amber-900 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800',
-      cardCls: 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-200/90 dark:border-amber-800/60 border-l-4 border-l-amber-500',
+      cls: 'bg-[#F1A78C]/20 text-[#8A4632] border-[#F1A78C]/45 dark:bg-[#F1A78C]/20 dark:text-[#F1A78C]',
+      cardCls: 'bg-white dark:bg-slate-900 border-[#E5EAE7] dark:border-slate-800 border-l-[3px] border-l-[#F1A78C]',
     },
     achievement: {
       label: '🏆 Achievement',
-      cls: 'bg-emerald-100/80 text-emerald-800 border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800',
-      cardCls: 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/90 dark:border-emerald-800/60 border-l-4 border-l-emerald-500',
+      cls: 'bg-[#66C7C0]/18 text-[#245A62] border-[#66C7C0]/40 dark:bg-[#66C7C0]/20 dark:text-[#66C7C0]',
+      cardCls: 'bg-white dark:bg-slate-900 border-[#E5EAE7] dark:border-slate-800 border-l-[3px] border-l-[#66C7C0]',
     },
   };
   const tagInfo = post.category && categoryMeta[post.category];
@@ -132,16 +157,16 @@ export default function PostCard({ post, currentUser }) {
             <img
               src={authorPhoto}
               alt={authorName}
-              className="w-10 h-10 rounded-full object-cover border-2 border-violet-200 dark:border-violet-800 flex-shrink-0"
+              className="w-10 h-10 rounded-full object-cover border-2 border-[#E5EAE7] dark:border-slate-700 flex-shrink-0"
             />
           ) : (
             <div
               className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0 ${
                 authorRole === 'alumni'
-                  ? 'brand-gold-gradient'
+                  ? 'bg-[#2D6D76]'
                   : authorRole === 'faculty'
-                  ? 'royal-gradient'
-                  : 'bg-violet-600'
+                  ? 'bg-[#387E89]'
+                  : 'bg-[#387E89]'
               }`}
             >
               {initials}
@@ -149,7 +174,7 @@ export default function PostCard({ post, currentUser }) {
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-violet-600 transition-colors truncate">
+              <span className="text-sm font-bold text-[#26363A] dark:text-white group-hover:text-[#387E89] transition-colors truncate">
                 {authorName}
               </span>
               <span className={`text-[10px] font-semibold border px-2 py-0.5 rounded-full ${getRoleColor(authorRole)}`}>
@@ -171,7 +196,7 @@ export default function PostCard({ post, currentUser }) {
 
       {/* Caption / Text */}
       {post.content && (
-        <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-line">
+        <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-line break-words">
           {post.content}
         </p>
       )}
@@ -191,7 +216,32 @@ export default function PostCard({ post, currentUser }) {
               }`}
             >
               {m.type === 'video' ? (
-                <video src={m.url} className="w-full h-full max-h-[480px] object-cover" controls playsInline />
+                <div className="relative w-full h-full">
+                  <video
+                    src={m.url}
+                    className="w-full h-full max-h-[480px] object-cover"
+                    autoPlay
+                    muted={isMuted}
+                    loop
+                    playsInline
+                    onClick={(e) => {
+                      const vid = e.currentTarget;
+                      if (vid.paused) vid.play();
+                      else vid.pause();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsMuted((prev) => !prev);
+                    }}
+                    aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                    className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-black/65 backdrop-blur-sm text-white flex items-center justify-center hover:bg-black/80 transition-colors shadow-md"
+                  >
+                    {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  </button>
+                </div>
               ) : (
                 <img
                   src={m.url}
@@ -207,35 +257,45 @@ export default function PostCard({ post, currentUser }) {
 
       {/* Engagement Bar */}
       <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-4">
           <button
             type="button"
             onClick={handleLike}
             className={`flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-              liked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-600'
+              liked ? 'text-rose-600' : 'text-slate-700 dark:text-slate-300 hover:text-rose-600'
             }`}
           >
-            <Heart className={`h-4 w-4 ${liked ? 'fill-rose-600 text-rose-600' : ''}`} />
+            <Heart className={`h-5 w-5 ${liked ? 'fill-rose-600 text-rose-600' : ''}`} />
             <span>{likeCount}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowComments((v) => !v)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-violet-600 transition-colors"
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-indigo-600 transition-colors"
           >
-            <MessageCircle className="h-4 w-4" />
+            <MessageCircle className="h-5 w-5" />
             <span>{comments.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShare}
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-[#387E89] transition-colors"
+          >
+            {copied ? <Check className="h-5 w-5 text-emerald-600" /> : <Share2 className="h-5 w-5" />}
           </button>
         </div>
 
         <button
           type="button"
-          onClick={handleShare}
-          className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-violet-600 transition-colors"
+          onClick={handleToggleSave}
+          aria-label="Save post"
+          className={`p-1 rounded-lg transition-colors ${
+            saved ? 'text-[#387E89]' : 'text-slate-600 dark:text-slate-300 hover:text-[#387E89]'
+          }`}
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Share2 className="h-4 w-4" />}
-          <span>{copied ? 'Copied' : 'Share'}</span>
+          <Bookmark className={`h-5 w-5 ${saved ? 'fill-[#387E89] text-[#387E89]' : ''}`} />
         </button>
       </div>
 

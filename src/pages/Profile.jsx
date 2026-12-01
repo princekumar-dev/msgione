@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Mail, Phone, Building, GraduationCap, ShieldCheck, Cake, Gift } from 'lucide-react';
+import { Mail, Phone, Building, GraduationCap, ShieldCheck, Cake, Gift, Bookmark, Settings as SettingsIcon, LogOut } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
 import PostCard from '../components/PostCard.jsx';
+import { ProfileSkeleton } from '../components/MsgiLoader.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 import { getRoleLabel, getRoleColor, getRoleIcon, isBirthdayToday } from '../utils/auth.js';
 
@@ -82,11 +83,7 @@ export default function Profile({ user }) {
   const rc = roleConfig[profile?.role || 'student'] || roleConfig.student;
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[500px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-violet-600"></div>
-      </div>
-    );
+    return <ProfileSkeleton />;
   }
 
   if (!profile) {
@@ -119,15 +116,15 @@ export default function Profile({ user }) {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Profile Header */}
-      <GlassPanel padding="p-0 overflow-hidden">
+      <GlassPanel padding={`p-0 overflow-hidden ${birthdayToday ? 'border-[#F5C6D6] bg-gradient-to-br from-[#FFF9FB] via-[#FDF0F5] to-[#FCE4EE]' : ''}`}>
         <div className="relative">
           {profile.coverPhoto ? (
             <img src={profile.coverPhoto} alt="Cover" className="w-full h-44 object-cover" />
           ) : (
-            <div className={`w-full h-36 ${birthdayToday ? 'bg-gradient-to-r from-amber-500 via-rose-500 to-violet-600' : 'royal-gradient'}`} />
+            <div className={`w-full h-36 ${birthdayToday ? 'bg-gradient-to-r from-[#F9A8D4] via-[#FBCFE8] to-[#FDE68A]' : 'royal-gradient'}`} />
           )}
           <div className="absolute -bottom-10 left-6 sm:left-8 z-10">
-            <div className={`relative rounded-full p-1 ${birthdayToday ? 'bg-gradient-to-tr from-amber-400 via-rose-500 to-violet-600 shadow-xl' : 'bg-white dark:bg-slate-900 shadow-lg'}`}>
+            <div className={`relative rounded-full ${birthdayToday ? 'p-1.5 bg-gradient-to-tr from-[#F9A8D4] via-[#FDE68A] to-[#EC7CA8] shadow-[0_0_26px_rgba(236,124,168,0.48)]' : 'p-1 bg-white dark:bg-slate-900 shadow-lg'}`}>
               {profile.profilePhoto ? (
                 <img src={profile.profilePhoto} alt={profile.name} className="w-24 h-24 rounded-full border-4 border-white dark:border-slate-900 object-cover" />
               ) : (
@@ -138,7 +135,7 @@ export default function Profile({ user }) {
               {birthdayToday && (
                 <span
                   title="Birthday Today!"
-                  className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-amber-400 border-2 border-white dark:border-slate-900 flex items-center justify-center text-sm shadow-md"
+                  className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-gradient-to-br from-[#FFF5F8] to-[#FBCFE8] border-2 border-white dark:border-slate-900 flex items-center justify-center text-sm shadow-md"
                 >
                   🎂
                 </span>
@@ -154,8 +151,8 @@ export default function Profile({ user }) {
                   <rc.icon className="h-3.5 w-3.5" /> {getRoleLabel(profile.role)}
                 </div>
                 {birthdayToday && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-100 to-rose-100 text-rose-700 border border-rose-200 animate-pulse">
-                    <Cake className="h-3.5 w-3.5 text-rose-600" /> Birthday Today!
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-gradient-to-r from-[#FFF5F8] to-[#FCE7F3] text-[#B54877] border border-[#F4C7D8] shadow-sm">
+                    <Cake className="h-3.5 w-3.5 text-[#E56997]" /> Birthday Today!
                   </span>
                 )}
               </div>
@@ -164,7 +161,45 @@ export default function Profile({ user }) {
                 <p className="text-sm text-slate-500 dark:text-slate-400">{profile.department} {profile.batch ? `• ${profile.batch}` : ''}</p>
               )}
             </div>
-            {!isSelf && (
+            {isSelf ? (
+              <div className="flex flex-wrap gap-2">
+                {birthdayToday && (
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('msgione:openBirthdayLetter'))}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#EC7CA8] to-[#E56997] hover:brightness-105 text-xs font-bold text-white shadow-sm transition-all"
+                  >
+                    <Cake className="h-3.5 w-3.5" /> Open Birthday Letter
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate('/saved')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E5EAE7] bg-[#F7F8F5] hover:bg-white text-xs font-bold text-[#26363A] transition-colors"
+                >
+                  <Bookmark className="h-3.5 w-3.5 text-[#387E89]" /> Saved Posts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/settings')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#387E89] hover:bg-[#2D6D76] text-xs font-bold text-white transition-colors"
+                >
+                  <SettingsIcon className="h-3.5 w-3.5" /> Edit Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem('msgione_token');
+                    localStorage.removeItem('msgione_user');
+                    window.dispatchEvent(new Event('authStateChanged'));
+                    navigate('/login');
+                  }}
+                  className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-600 transition-colors"
+                >
+                  <LogOut className="h-3.5 w-3.5" /> Logout
+                </button>
+              </div>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {birthdayToday && (
                   <button
@@ -190,20 +225,17 @@ export default function Profile({ user }) {
                 )}
               </div>
             )}
-            {isSelf && (
-              <button onClick={() => navigate('/settings')} className="btn-gold text-white text-sm px-4 py-2 rounded-xl transition-all">Edit Profile</button>
-            )}
           </div>
         </div>
       </GlassPanel>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Posts */}
+        {/* Left: Updates */}
         <div className="lg:col-span-2 space-y-4">
-          <h2 className="font-bold text-lg text-slate-900 dark:text-white">Posts</h2>
+          <h2 className="font-bold text-lg text-[#26363A] dark:text-white">Updates</h2>
           {posts.length === 0 ? (
             <GlassPanel padding="p-12 text-center">
-              <p className="text-slate-500 dark:text-slate-400">No posts yet.</p>
+              <p className="text-slate-500 dark:text-slate-400">No updates yet.</p>
             </GlassPanel>
           ) : (
             posts.map(post => (

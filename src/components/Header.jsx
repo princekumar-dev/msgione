@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
-import { Bell, Settings as SettingsIcon, LogOut, ChevronDown, Home, Users, MessageSquare, Cake, Search } from 'lucide-react';
+import { Bell, Plus, ChevronDown, Home, Users, MessageSquare, Briefcase, Search } from 'lucide-react';
 import BrandIdentity from './BrandIdentity.jsx';
 import AccountSettingsPopover from './AccountSettingsPopover.jsx';
 import NotificationsPopover from './NotificationsPopover.jsx';
@@ -82,6 +82,14 @@ export default function Header({ user, onLogout }) {
     navigate('/connections');
   };
 
+  const handleMobileCompose = () => {
+    if (location.pathname === '/dashboard' || location.pathname === '/') {
+      window.dispatchEvent(new CustomEvent('msgione:openComposer'));
+    } else {
+      navigate('/dashboard?compose=1');
+    }
+  };
+
   const currentUser = auth || user;
   const roleLabel = getRoleLabel(currentUser?.role || 'student');
   const initials = (currentUser?.name || currentUser?.email || 'U').split(' ').map(n => n[0]).join('').toUpperCase() || 'U';
@@ -91,15 +99,15 @@ export default function Header({ user, onLogout }) {
   const navLinkClass = (active) =>
     `inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
       active
-        ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900'
-        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/60'
+        ? 'bg-[#387E89] text-white shadow-sm'
+        : 'text-[#26363A] dark:text-slate-300 hover:text-[#387E89] dark:hover:text-white hover:bg-white dark:hover:bg-slate-700/60'
     }`;
 
   return (
-    <div className="sticky top-0 z-50 pt-2 sm:pt-3 md:pt-4 pb-1 px-2 sm:px-3 md:px-4 lg:px-6 xl:px-8 bg-gradient-to-b from-slate-100/85 via-slate-100/65 to-transparent dark:from-slate-950/85 dark:via-slate-950/65 dark:to-transparent backdrop-blur-md">
+    <div className="sticky top-0 z-50 pt-1.5 sm:pt-3 pb-1 px-2 sm:px-3 md:px-4 lg:px-6 xl:px-8 bg-[#F7F8F5]/90 dark:bg-slate-950/90 backdrop-blur-md">
       <header
         ref={headerRef}
-        className="glass-panel max-w-7xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-5 lg:px-6 h-16 whitespace-nowrap bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl"
+        className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-5 lg:px-6 h-14 sm:h-16 rounded-2xl border border-[#E5EAE7] dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm whitespace-nowrap"
       >
         <div className="flex items-center gap-4 lg:gap-6 min-w-0">
           {!isAuthPage && (
@@ -110,26 +118,26 @@ export default function Header({ user, onLogout }) {
 
           {!isAuthPage && currentUser && (
             <nav
-              className="hidden lg:flex items-center gap-1 rounded-2xl bg-slate-100/80 dark:bg-slate-800/70 p-1 border border-slate-200/70 dark:border-slate-700/70"
+              className="hidden lg:flex items-center gap-1 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 p-1 border border-[#E5EAE7] dark:border-slate-700/70"
               aria-label="Primary navigation"
             >
               <Link to="/dashboard" className={navLinkClass(isHomeActive)}>
                 <Home className="h-3.5 w-3.5" /> Home
               </Link>
               <Link to="/connections" className={navLinkClass(location.pathname === '/connections')}>
-                <Users className="h-3.5 w-3.5" /> Network
+                <Users className="h-3.5 w-3.5" /> Community
+              </Link>
+              <Link to="/jobs" className={navLinkClass(location.pathname === '/jobs')}>
+                <Briefcase className="h-3.5 w-3.5" /> Jobs
               </Link>
               <Link to="/messages" className={navLinkClass(location.pathname.startsWith('/messages'))}>
-                <MessageSquare className="h-3.5 w-3.5" /> Messages
-              </Link>
-              <Link to="/birthday" className={navLinkClass(location.pathname === '/birthday')}>
-                <Cake className="h-3.5 w-3.5" /> Birthdays
+                <MessageSquare className="h-3.5 w-3.5" /> Chats
               </Link>
             </nav>
           )}
         </div>
 
-        <div className="flex min-w-0 items-center justify-end gap-2.5">
+        <div className="flex min-w-0 items-center justify-end gap-2">
           {!isAuthPage && currentUser && (
             <form onSubmit={handleSearch} className="hidden xl:flex items-center relative w-56">
               <Search className="absolute left-3 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
@@ -138,41 +146,49 @@ export default function Header({ user, onLogout }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search campus..."
-                className="w-full rounded-xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:border-slate-400 focus:outline-none transition-colors"
+                className="w-full rounded-xl bg-[#F7F8F5] dark:bg-slate-800/70 border border-[#E5EAE7] dark:border-slate-700 pl-8 pr-3 py-1.5 text-xs text-[#26363A] dark:text-slate-100 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:border-[#387E89] focus:outline-none transition-colors"
               />
             </form>
           )}
 
           {!isAuthPage && currentUser && (
-            <div className="flex items-center gap-2 lg:border-l lg:border-slate-200/80 dark:lg:border-slate-700/80 lg:pl-3">
+            <div className="flex items-center gap-2 lg:border-l lg:border-[#E5EAE7] dark:lg:border-slate-700/80 lg:pl-3">
               <div className="relative flex items-center gap-2" ref={dropdownRef}>
+                <button
+                  type="button"
+                  onClick={handleMobileCompose}
+                  aria-label="Share Update or Pulse"
+                  className="lg:hidden flex h-9 w-9 items-center justify-center rounded-xl bg-[#387E89] text-white hover:bg-[#2D6D76] transition-colors flex-shrink-0"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={2.5} />
+                </button>
                 <button
                   onClick={toggleNotifications}
                   className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
                     showDropdown
-                      ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
-                      : 'border-slate-200/80 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                      ? 'bg-[#387E89] border-[#387E89] text-white shadow-sm'
+                      : 'border-[#E5EAE7] dark:border-slate-700 bg-[#F7F8F5] dark:bg-slate-800/70 text-[#26363A] dark:text-slate-200 hover:border-[#387E89] hover:text-[#387E89]'
                   }`}
                   aria-label="Notifications"
                   aria-expanded={showDropdown}
                 >
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-[18px] w-[18px]" strokeWidth={2} />
                   {notifCount > 0 && (
-                    <span className="absolute -right-1 -top-1 h-4 w-4 flex items-center justify-center rounded-full border border-white bg-slate-900 text-[9px] font-black text-white">
+                    <span className="absolute -right-1 -top-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full border-2 border-white bg-[#F1A78C] text-[9px] font-black text-[#26363A]">
                       {notifCount > 9 ? '9+' : notifCount}
                     </span>
                   )}
                 </button>
                 <button
                   onClick={toggleSettings}
-                  className={`group hidden sm:flex h-9 max-w-[220px] items-center gap-2 rounded-xl border px-2.5 transition-all ${
+                  className={`group hidden lg:flex h-9 max-w-[220px] items-center gap-2 rounded-xl border px-2.5 transition-all ${
                     isSettingsOpen
-                      ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
-                      : 'border-slate-200/80 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
+                      ? 'bg-[#387E89] border-[#387E89] text-white'
+                      : 'border-[#E5EAE7] dark:border-slate-700 bg-[#F7F8F5] dark:bg-slate-800/70 text-[#26363A] dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
                   }`}
                   title="Account & Settings"
                 >
-                  <span className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${currentUser?.role === 'alumni' ? 'brand-gold-gradient' : currentUser?.role === 'faculty' ? 'royal-gradient' : 'bg-slate-900'}`}>
+                  <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white bg-[#387E89]">
                     {initials}
                   </span>
                   <span className="hidden max-w-[130px] truncate text-xs font-semibold xl:inline">
@@ -190,12 +206,6 @@ export default function Header({ user, onLogout }) {
           ) : (
             <Link to="/login" className="btn-gold hidden sm:flex">Login</Link>
           )
-        )}
-
-        {!isAuthPage && currentUser && (
-          <button onClick={toggleSettings} className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border-2 border-violet-100 dark:border-slate-700 brand-gold-gradient text-sm font-black text-white shadow-md shadow-slate-950/20 transition-all active:scale-95 sm:hidden lg:hidden" aria-label="Open account">
-            {initials}
-          </button>
         )}
       </div>
 
