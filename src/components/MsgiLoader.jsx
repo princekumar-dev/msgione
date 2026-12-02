@@ -137,14 +137,14 @@ export function MsgiLoader({ label = 'Preparing MSGI ONE', size = 'md', fullHeig
   return (
     <div
       className={`w-full flex flex-col items-center justify-center gap-3.5 transition-opacity duration-300 ${
-        fullHeight ? 'min-h-[380px]' : 'py-12'
+        fullHeight ? 'min-h-[calc(100dvh-11.5rem)] sm:min-h-[calc(100dvh-10rem)]' : 'py-12'
       }`}
     >
       <div className="flex items-center justify-center">
         {mark}
       </div>
       {label && (
-        <div className="flex items-center gap-2" role="status" aria-live="polite">
+        <div className="flex items-center justify-center gap-2 text-center px-4" role="status" aria-live="polite">
           <span className="text-xs font-medium tracking-wide text-[#68777B] dark:text-slate-300">{label}</span>
           <span className="msgi-loader-dots" aria-hidden="true">
             <span className="msgi-loader-dot" />
