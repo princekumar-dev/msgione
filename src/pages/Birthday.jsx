@@ -92,10 +92,11 @@ export default function Birthday() {
     return (
       <GlassPanel
         key={uid}
-        padding="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        padding="relative overflow-hidden p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-br from-[#FFFDFD] via-[#FFF6F9] to-[#FCEBF2] dark:from-rose-950/35 dark:via-slate-900 dark:to-pink-950/30 border-[#F4C7D8] dark:border-rose-800/60 shadow-[0_10px_28px_rgba(236,124,168,0.12)] hover:shadow-[0_14px_34px_rgba(236,124,168,0.20)] hover:border-[#EC7CA8] transition-all"
       >
-        <Link to={`/profile/${uid}`} className="flex items-center gap-4 min-w-0 group">
-          <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#EC7CA8] via-[#F472B6] to-[#F9A8D4] flex-shrink-0">
+        <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-[#F9A8D4]/20 blur-2xl" />
+        <Link to={`/profile/${uid}`} className="relative flex items-center gap-4 min-w-0 group">
+          <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#EC7CA8] via-[#F472B6] to-[#F9A8D4] shadow-sm flex-shrink-0">
             {photo ? (
               <img
                 src={photo}
@@ -105,40 +106,40 @@ export default function Birthday() {
                 className="w-14 h-14 rounded-full object-cover border-2 border-white dark:border-slate-900"
               />
             ) : (
-              <div className="w-14 h-14 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center border-2 border-white dark:border-slate-900">
+              <div className="w-14 h-14 rounded-full bg-[#5E233C] text-white font-bold text-sm flex items-center justify-center border-2 border-white dark:border-slate-900">
                 {getInitials(name)}
               </div>
             )}
-            <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-400 border-2 border-white dark:border-slate-900 flex items-center justify-center text-xs shadow">
+            <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-gradient-to-br from-[#FDE68A] to-[#F9A8D4] border-2 border-white dark:border-slate-900 flex items-center justify-center text-xs shadow">
               🎂
             </span>
           </div>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:underline truncate">
+              <h3 className="text-base font-bold text-[#4A2535] dark:text-white group-hover:underline truncate">
                 {name}
               </h3>
               <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full ${getRoleColor(role)}`}>
                 {getRoleLabel(role)}
               </span>
               {b.isConnected && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/85 text-[#B54877] border border-[#F4C7D8] flex items-center gap-1 shadow-sm">
                   <Users className="h-3 w-3" /> Connected
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#9D5B78] dark:text-slate-400 mt-0.5">
               {[dept, batch].filter(Boolean).join(' · ') || 'MSEC Campus Network'}
             </p>
-            <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1">
-              <Heart className="h-3 w-3 fill-rose-500 text-rose-500" />
+            <p className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-rose-950/40 border border-[#F5D0DF] dark:border-rose-800/50 text-[11px] text-[#B54877] dark:text-rose-300 font-bold shadow-sm">
+              <Heart className="h-3 w-3 fill-[#F472B6] text-[#E56997]" />
               {b.wishCount || 0} birthday wish{(b.wishCount || 0) === 1 ? '' : 'es'}
             </p>
           </div>
         </Link>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="relative flex items-center gap-2 flex-shrink-0">
           <button
             type="button"
             disabled={b.isWished || wishing.has(uid)}
@@ -146,7 +147,7 @@ export default function Birthday() {
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
               b.isWished
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300'
-                : 'btn-gold text-white shadow-sm hover:opacity-95'
+                : 'bg-gradient-to-r from-[#EC7CA8] via-[#E56997] to-[#D95B8A] text-white shadow-[0_6px_16px_rgba(229,105,151,0.32)] hover:brightness-105 active:scale-[0.99]'
             }`}
           >
             {b.isWished ? (
@@ -163,7 +164,7 @@ export default function Birthday() {
           </button>
           <Link
             to={`/profile/${uid}`}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="px-3.5 py-2 rounded-xl bg-white/85 dark:bg-slate-800 border border-[#F4C7D8] dark:border-rose-800/60 text-xs font-bold text-[#7A2E4D] dark:text-pink-200 hover:bg-[#FFF0F5] dark:hover:bg-slate-700 shadow-sm transition-colors"
           >
             Profile
           </Link>
