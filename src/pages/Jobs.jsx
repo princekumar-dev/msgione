@@ -167,23 +167,25 @@ export default function Jobs({ user }) {
               <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
                 {launchpadDescription}
               </p>
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <div className="mt-4 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => setActiveTab('opportunity')}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs transition-all backdrop-blur-sm border shadow-sm ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 rounded-2xl px-2 py-2 sm:px-3.5 sm:py-2 text-xs transition-all backdrop-blur-sm border shadow-sm ${
                     activeTab === 'opportunity'
                       ? 'bg-[#387E89]/10 border-[#387E89]/40 ring-1 ring-[#387E89]/25'
                       : 'bg-white/85 dark:bg-slate-800/80 border-[#E5EAE7] dark:border-slate-700 hover:border-[#387E89]/40'
                   }`}
                 >
-                  <span className="w-6 h-6 rounded-lg bg-[#387E89]/12 text-[#387E89] flex items-center justify-center">
-                    <Briefcase className="h-3.5 w-3.5" />
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-6 h-6 rounded-lg bg-[#387E89]/12 text-[#387E89] flex items-center justify-center">
+                      <Briefcase className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="font-black text-[#26363A] dark:text-white tabular-nums">
+                      {loading ? '—' : counts.opportunity}
+                    </span>
                   </span>
-                  <span className="font-black text-[#26363A] dark:text-white tabular-nums">
-                    {loading ? '—' : counts.opportunity}
-                  </span>
-                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">
                     Opportunities
                   </span>
                 </button>
@@ -191,39 +193,44 @@ export default function Jobs({ user }) {
                 <button
                   type="button"
                   onClick={() => setActiveTab('event')}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs transition-all backdrop-blur-sm border shadow-sm ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 rounded-2xl px-2 py-2 sm:px-3.5 sm:py-2 text-xs transition-all backdrop-blur-sm border shadow-sm ${
                     activeTab === 'event'
                       ? 'bg-[#48B0A8]/12 border-[#48B0A8]/45 ring-1 ring-[#48B0A8]/25'
                       : 'bg-white/85 dark:bg-slate-800/80 border-[#E5EAE7] dark:border-slate-700 hover:border-[#48B0A8]/40'
                   }`}
                 >
-                  <span className="w-6 h-6 rounded-lg bg-[#48B0A8]/15 text-[#2D6D76] dark:text-[#66C7C0] flex items-center justify-center">
-                    <Calendar className="h-3.5 w-3.5" />
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-6 h-6 rounded-lg bg-[#48B0A8]/15 text-[#2D6D76] dark:text-[#66C7C0] flex items-center justify-center">
+                      <Calendar className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="font-black text-[#26363A] dark:text-white tabular-nums">
+                      {loading ? '—' : counts.event}
+                    </span>
                   </span>
-                  <span className="font-black text-[#26363A] dark:text-white tabular-nums">
-                    {loading ? '—' : counts.event}
-                  </span>
-                  <span className="font-semibold text-slate-500 dark:text-slate-400">
-                    Campus Events
+                  <span className="font-semibold text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">
+                    <span className="sm:hidden">Events</span>
+                    <span className="hidden sm:inline">Campus Events</span>
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('competition')}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs transition-all backdrop-blur-sm border shadow-sm ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 rounded-2xl px-2 py-2 sm:px-3.5 sm:py-2 text-xs transition-all backdrop-blur-sm border shadow-sm ${
                     activeTab === 'competition'
                       ? 'bg-[#E88B6B]/12 border-[#E88B6B]/45 ring-1 ring-[#E88B6B]/25'
                       : 'bg-white/85 dark:bg-slate-800/80 border-[#E5EAE7] dark:border-slate-700 hover:border-[#E88B6B]/40'
                   }`}
                 >
-                  <span className="w-6 h-6 rounded-lg bg-[#E88B6B]/15 text-[#D67352] flex items-center justify-center">
-                    <Trophy className="h-3.5 w-3.5" />
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-6 h-6 rounded-lg bg-[#E88B6B]/15 text-[#D67352] flex items-center justify-center">
+                      <Trophy className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="font-black text-[#26363A] dark:text-white tabular-nums">
+                      {loading ? '—' : counts.competition}
+                    </span>
                   </span>
-                  <span className="font-black text-[#26363A] dark:text-white tabular-nums">
-                    {loading ? '—' : counts.competition}
-                  </span>
-                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">
                     Competitions
                   </span>
                 </button>
@@ -231,11 +238,11 @@ export default function Jobs({ user }) {
             </div>
 
             {canPostOpportunity ? (
-              <div className="flex flex-wrap gap-2 lg:justify-end">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
                 <button
                   type="button"
                   onClick={() => openComposerWithPreset('opportunity')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#387E89] px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#2D6D76]"
+                  className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#387E89] px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#2D6D76]"
                 >
                   <Plus className="h-4 w-4" /> Post an opportunity
                 </button>
