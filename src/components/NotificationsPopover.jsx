@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, UserCheck } from 'lucide-react';
+import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, UserCheck, Gift, Sparkles, Users, ArrowRight } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
 import { MsgiLoader, useMinimumLoaderTime } from './MsgiLoader.jsx';
+import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
 export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, anchorRight = 24, setUnreadCount }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState([]);
+  const [todayBirthdays, setTodayBirthdays] = useState([]);
   const [loading, startLoading, finishLoading] = useMinimumLoaderTime(false);
   const [filter, setFilter] = useState('all'); // 'all' | 'requests' | 'birthdays'
   const [busyIds, setBusyIds] = useState({});
@@ -19,18 +21,24 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
     if (!isOpen) return;
     let active = true;
     startLoading();
-    apiClient
-      .get('/api/notifications?limit=50', { cache: false })
-      .then((res) => {
+    (async () => {
+      try {
+        const bdayRes = await apiClient.get('/api/birthday/today', { cache: false }).catch(() => null);
+        if (active && bdayRes?.success) {
+          setTodayBirthdays((bdayRes.birthdays || []).filter((b) => !b.isSelf));
+        }
+        const res = await apiClient.get('/api/notifications?limit=50', { cache: false });
         if (!active || !res?.success) return;
         const list = res.notifications || [];
         setNotifications(list);
         setUnreadCount?.(list.filter((n) => !n.read).length);
-      })
-      .catch(() => {})
-      .finally(() => {
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+      } catch {
+        // ignore
+      } finally {
         if (active) finishLoading();
-      });
+      }
+    })();
     return () => {
       active = false;
     };
@@ -53,6 +61,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       if (res.success) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         setUnreadCount?.(0);
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
       }
     } catch {
       // ignore
@@ -65,6 +74,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
         await apiClient.patch(`/api/notifications/${n._id}/read`);
         setNotifications((prev) => prev.map((item) => (item._id === n._id ? { ...item, read: true } : item)));
         setUnreadCount?.((c) => Math.max(0, c - 1));
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
       } catch {
         // ignore
       }
@@ -106,6 +116,12 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
           prev.map((item) =>
             item._id === n._id ? { ...item, actionStatus: 'accepted', read: true } : item
           )
+        );
+        setTodayBirthdays((prev) =>
+          prev.map((b) => {
+            const uid = typeof b.userId === 'object' ? b.userId?._id : b.userId;
+            return String(uid) === String(n.senderId) ? { ...b, isWished: true } : b;
+          })
         );
         if (!n.read) setUnreadCount?.((c) => Math.max(0, c - 1));
         window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
@@ -223,6 +239,174 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       ? notifications.filter((n) => n.type === 'birthday' || n.type === 'birthday_wish')
       : notifications;
 
+  const birthdayLookup = new Map();
+  todayBirthdays.forEach((b) => {
+    const uid = typeof b.userId === 'object' ? b.userId?._id : b.userId;
+    if (uid) birthdayLookup.set(String(uid), b);
+  });
+
+  const birthdayWishOrLetterNotifs = visibleNotifications.filter(
+    (n) => (n.type === 'birthday' || n.type === 'birthday_wish') && !n.url?.startsWith('#birthday-friend-')
+  );
+  const birthdayFriendNotifs = visibleNotifications.filter(
+    (n) => (n.type === 'birthday' || n.type === 'birthday_wish') && n.url?.startsWith('#birthday-friend-')
+  );
+  const connectedBirthdayNotifs = birthdayFriendNotifs.filter(
+    (n) => birthdayLookup.get(String(n.senderId))?.isConnected
+  );
+  const communityBirthdayNotifs = birthdayFriendNotifs.filter(
+    (n) => !birthdayLookup.get(String(n.senderId))?.isConnected
+  );
+
+  const handleSendDirectBirthdayWish = async (e, b) => {
+    e.stopPropagation();
+    const uid = typeof b.userId === 'object' ? b.userId?._id : b.userId;
+    const key = `direct-${uid}`;
+    if (!uid || busyIds[key]) return;
+    setBusyIds((prev) => ({ ...prev, [key]: true }));
+    try {
+      const customMsg = (wishInputs[key] || '').trim();
+      const res = await apiClient.post(`/api/birthday/${uid}/wish`, {
+        message: customMsg || undefined,
+      });
+      if (res.success) {
+        setTodayBirthdays((prev) =>
+          prev.map((item) => {
+            const xUid = typeof item.userId === 'object' ? item.userId?._id : item.userId;
+            return String(xUid) === String(uid) ? { ...item, isWished: true } : item;
+          })
+        );
+        setNotifications((prev) =>
+          prev.map((item) =>
+            String(item.senderId) === String(uid) && item.url?.startsWith('#birthday-friend-')
+              ? { ...item, actionStatus: 'accepted', read: true }
+              : item
+          )
+        );
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+        showToast('Birthday wish sent to their notifications & chats! 🎂');
+      }
+    } catch {
+      showToast('Could not send birthday wish', 'error');
+    } finally {
+      setBusyIds((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
+  const renderBirthdayPersonCard = (n, fallbackBday = null) => {
+    const uid = n ? String(n.senderId || '') : String(typeof fallbackBday?.userId === 'object' ? fallbackBday.userId?._id : fallbackBday?.userId || '');
+    const b = fallbackBday || birthdayLookup.get(uid);
+    const name =
+      (typeof b?.userId === 'object' ? b.userId?.name : b?.userName) ||
+      n?.title?.replace(/^🎂\s*It's\s*/i, '').replace(/'s Birthday Today!$/i, '') ||
+      'Campus Member';
+    const role = typeof b?.userId === 'object' ? b.userId?.role : b?.userRole;
+    const photo = typeof b?.userId === 'object' ? b.userId?.profilePhoto : b?.userPhoto;
+    const dept = typeof b?.userId === 'object' ? b.userId?.department : '';
+    const batch = typeof b?.userId === 'object' ? b.userId?.batch : '';
+    const isWished = n ? n.actionStatus === 'accepted' : !!b?.isWished;
+    const inputKey = n ? n._id : `direct-${uid}`;
+    const isBusy = !!busyIds[inputKey];
+
+    return (
+      <div
+        key={inputKey}
+        onClick={() => {
+          if (n) {
+            handleClickNotification(n);
+          } else if (uid) {
+            onClose();
+            navigate(`/profile/${uid}`);
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (n) handleClickNotification(n);
+            else if (uid) {
+              onClose();
+              navigate(`/profile/${uid}`);
+            }
+          }
+        }}
+        className="rounded-xl bg-white/90 dark:bg-slate-800/90 border border-[#F5D0DF] dark:border-rose-800/50 p-3 shadow-sm hover:border-[#EC7CA8] transition-all cursor-pointer space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#EC7CA8] via-[#F472B6] to-[#F1A78C] flex-shrink-0">
+              {photo ? (
+                <img src={photo} alt={name} className="w-10 h-10 rounded-full object-cover border-2 border-white dark:border-slate-900" />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-[#5E233C] text-white text-xs font-bold flex items-center justify-center border-2 border-white dark:border-slate-900">
+                  {(name || 'U')[0].toUpperCase()}
+                </div>
+              )}
+              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-400 border border-white flex items-center justify-center text-[9px]">
+                🎂
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-xs font-bold text-[#4A2535] dark:text-white truncate">{name}</p>
+                {role && (
+                  <span className={`text-[9px] font-bold border px-1.5 py-0.5 rounded-full ${getRoleColor(role)}`}>
+                    {getRoleLabel(role)}
+                  </span>
+                )}
+              </div>
+              <p className="text-[10px] text-[#9D5B78] dark:text-slate-400 truncate mt-0.5">
+                {[dept, batch].filter(Boolean).join(' · ') || 'MSEC Campus Network'}
+              </p>
+            </div>
+          </div>
+          {n && !n.read && <span className="w-2 h-2 rounded-full bg-[#E56997] flex-shrink-0" />}
+        </div>
+
+        <div onClick={(e) => e.stopPropagation()}>
+          {isWished ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                <Check className="h-3 w-3" /> Wish Sent to Notifications &amp; Chat
+              </span>
+              {uid && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigate(`/profile/${uid}`);
+                  }}
+                  className="text-[10px] font-bold text-[#B54877] hover:underline"
+                >
+                  Profile →
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={wishInputs[inputKey] || ''}
+                onChange={(e) => setWishInputs((prev) => ({ ...prev, [inputKey]: e.target.value }))}
+                placeholder="Write a birthday wish..."
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[#FFF9FB] dark:bg-slate-900 border border-[#F4C7D8] dark:border-rose-800/60 text-[11px] text-[#5E233C] dark:text-white placeholder:text-[#B57B95] focus:outline-none focus:ring-1 focus:ring-[#EC7CA8]"
+              />
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={(e) => (n ? handleSendBirthdayWish(e, n) : handleSendDirectBirthdayWish(e, b))}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#EC7CA8] via-[#E56997] to-[#D95B8A] text-white text-[11px] font-bold shadow-sm hover:brightness-105 disabled:opacity-50 flex-shrink-0"
+              >
+                {isBusy ? 'Sending…' : 'Send Wish 🎂'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-[100] bg-black/20 sm:bg-transparent" onClick={onClose}>
       <div
@@ -269,14 +453,14 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-1.5 px-4 py-2 border-b border-slate-100 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-900/40 flex-shrink-0">
+        <div className="grid grid-cols-3 gap-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-900/40 flex-shrink-0">
           <button
             type="button"
             onClick={() => setFilter('all')}
-            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition-all text-center ${
               filter === 'all'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             All ({notifications.length})
@@ -284,10 +468,10 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
           <button
             type="button"
             onClick={() => setFilter('requests')}
-            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition-all text-center ${
               filter === 'requests'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             Requests {pendingRequestCount > 0 ? `(${pendingRequestCount})` : ''}
@@ -295,23 +479,206 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
           <button
             type="button"
             onClick={() => setFilter('birthdays')}
-            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors inline-flex items-center gap-1 ${
+            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition-all inline-flex items-center justify-center gap-1 ${
               filter === 'birthdays'
                 ? 'bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white shadow-sm'
-                : 'text-[#B54877] dark:text-pink-300 hover:bg-[#FCE7F3] dark:hover:bg-slate-700'
+                : 'text-[#B54877] dark:text-pink-300 bg-gradient-to-r from-[#FFF9FB] to-[#FCEBF2] dark:bg-slate-800/70 border border-[#F4C7D8] dark:border-rose-800/60 hover:brightness-95'
             }`}
           >
-            <Cake className="h-3 w-3" /> Birthdays {birthdayUnreadCount > 0 ? `(${birthdayUnreadCount})` : ''}
+            <Cake className="h-3 w-3" /> Birthdays {birthdayUnreadCount > 0 ? `(${birthdayUnreadCount})` : todayBirthdays.length > 0 ? `(${todayBirthdays.length})` : ''}
           </button>
         </div>
 
         {/* Scrollable List */}
         <div
           data-lenis-prevent
-          className="flex-1 min-h-[220px] overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-700/70"
+          className={`flex-1 min-h-[240px] overflow-y-auto overscroll-contain p-3 ${
+            filter === 'birthdays'
+              ? 'space-y-3.5 bg-gradient-to-b from-[#FFFDFD] via-[#FFF8FA] to-[#FDF2F6] dark:from-slate-900 dark:to-slate-900'
+              : 'space-y-2.5'
+          }`}
         >
           {loading ? (
             <MsgiLoader label="Loading notifications…" size="sm" />
+          ) : filter === 'birthdays' ? (
+            <>
+              {/* Pearl Gradient Birthdays Page Header */}
+              <div className="relative overflow-hidden rounded-2xl border border-[#F5C6D6] dark:border-rose-800/60 bg-gradient-to-br from-[#FFF9FB] via-[#FDF0F5] to-[#FCE4EE] dark:from-rose-950/50 dark:via-slate-900 dark:to-pink-950/40 p-3.5 shadow-sm">
+                <div className="pointer-events-none absolute -top-8 -right-8 w-24 h-24 rounded-full bg-[#F9A8D4]/25 blur-xl" />
+                <div className="relative flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#EC7CA8] via-[#F472B6] to-[#F1A78C] text-white flex items-center justify-center shadow-sm flex-shrink-0">
+                      <Gift className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-[#5E233C] dark:text-white">
+                        Today&apos;s Birthdays &amp; Wishes
+                      </h4>
+                      <p className="text-[10px] text-[#9D5B78] dark:text-rose-200/80 truncate">
+                        {todayBirthdays.length > 0 || birthdayFriendNotifs.length > 0
+                          ? `Celebrate ${Math.max(todayBirthdays.length, birthdayFriendNotifs.length)} MSEC member${Math.max(todayBirthdays.length, birthdayFriendNotifs.length) === 1 ? '' : 's'} today`
+                          : 'Campus birthday celebrations & warm wishes'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate('/birthday');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-slate-800 border border-[#F4C7D8] dark:border-rose-800/60 text-[#B54877] dark:text-pink-300 text-[10px] font-bold shadow-sm hover:bg-white transition-colors flex-shrink-0"
+                  >
+                    Full Page <ArrowRight className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+
+              {birthdayWishOrLetterNotifs.length === 0 &&
+              birthdayFriendNotifs.length === 0 &&
+              todayBirthdays.length === 0 ? (
+                <div className="rounded-2xl border border-[#F5C6D6] dark:border-rose-800/50 bg-gradient-to-br from-[#FFF9FB] via-[#FDF0F5] to-[#FCE4EE] dark:from-slate-800 dark:to-slate-900 p-8 text-center">
+                  <div className="w-11 h-11 rounded-full bg-white/90 border border-[#F4C7D8] flex items-center justify-center mx-auto mb-2.5 shadow-sm">
+                    <Cake className="h-5 w-5 text-[#E56997]" />
+                  </div>
+                  <p className="text-xs font-bold text-[#5E233C] dark:text-white">No birthdays or wishes today</p>
+                  <p className="text-[11px] text-[#9D5B78] dark:text-slate-400 mt-0.5">
+                    Campus birthdays and wishes you receive will appear here.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Section 1: Birthday Wishes & MSGI ONE Letter */}
+                  {birthdayWishOrLetterNotifs.length > 0 && (
+                    <div className="rounded-2xl border border-[#F4C7D8] dark:border-rose-800/50 bg-gradient-to-br from-[#FFFDFD] via-[#FFF5F8] to-[#FCEBF2] dark:from-rose-950/30 dark:to-slate-900 p-3 space-y-2.5 shadow-sm">
+                      <div className="flex items-center justify-between px-0.5">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9D4E6D] dark:text-pink-300">
+                          <Sparkles className="h-3.5 w-3.5 text-[#E56997]" /> Wishes &amp; Letters
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white/90 border border-[#F4C7D8] text-[10px] font-bold text-[#B54877]">
+                          {birthdayWishOrLetterNotifs.length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {birthdayWishOrLetterNotifs.map((n) => {
+                          const isBirthdayLetter = n.url?.startsWith('#birthday-letter');
+                          const isBusy = !!busyIds[n._id];
+                          return (
+                            <div
+                              key={n._id}
+                              onClick={() => handleClickNotification(n)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleClickNotification(n);
+                                }
+                              }}
+                              className="rounded-xl bg-white/90 dark:bg-slate-800/90 border border-[#F5D0DF] dark:border-rose-800/50 p-3 shadow-sm hover:border-[#EC7CA8] transition-all cursor-pointer"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#4A2535] dark:text-white leading-snug">
+                                    {n.title || 'Birthday Wish'}
+                                  </p>
+                                  {(n.message || n.body) && (
+                                    <p className="text-[11px] text-[#7A2E4D] dark:text-slate-300 mt-0.5 leading-relaxed">
+                                      {n.message || n.body}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-[#9D5B78] flex-shrink-0">{timeAgo(n.createdAt)}</span>
+                              </div>
+                              {isBirthdayLetter ? (
+                                <div className="mt-2">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF6F9] border border-[#F4C7D8] text-[#B54877] text-[10px] font-bold">
+                                    <Cake className="h-3 w-3" /> Open Birthday Letter
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                  {n.actionStatus === 'accepted' ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                      <Check className="h-3 w-3" /> Acknowledged
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={(e) => handleAcknowledgeBirthday(e, n)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white text-[11px] font-bold hover:brightness-105 disabled:opacity-50"
+                                    >
+                                      <Heart className="h-3 w-3" /> Acknowledge
+                                    </button>
+                                  )}
+                                  {n.senderId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onClose();
+                                        navigate(`/messages?user=${n.senderId}`);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FFF9FB] border border-[#F4C7D8] text-[#7A2E4D] text-[11px] font-bold hover:bg-[#FFF0F5]"
+                                    >
+                                      <MessageSquare className="h-3 w-3" /> View in Chat
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Section 2A: Connected Network Birthdays */}
+                  {(connectedBirthdayNotifs.length > 0 ||
+                    (birthdayFriendNotifs.length === 0 && todayBirthdays.some((b) => b.isConnected))) && (
+                    <div className="rounded-2xl border border-[#F4C7D8] dark:border-rose-800/50 bg-gradient-to-br from-[#FFFDFD] via-[#FFF5F8] to-[#FCEBF2] dark:from-rose-950/30 dark:to-slate-900 p-3 space-y-2.5 shadow-sm">
+                      <div className="flex items-center justify-between px-0.5">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9D4E6D] dark:text-pink-300">
+                          <Users className="h-3.5 w-3.5 text-[#E56997]" /> Connected Network
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white/90 border border-[#F4C7D8] text-[10px] font-bold text-[#B54877]">
+                          {connectedBirthdayNotifs.length || todayBirthdays.filter((b) => b.isConnected).length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {connectedBirthdayNotifs.length > 0
+                          ? connectedBirthdayNotifs.map((n) => renderBirthdayPersonCard(n))
+                          : todayBirthdays
+                              .filter((b) => b.isConnected)
+                              .map((b) => renderBirthdayPersonCard(null, b))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Section 2B: Campus Community Birthdays */}
+                  {(communityBirthdayNotifs.length > 0 ||
+                    (birthdayFriendNotifs.length === 0 && todayBirthdays.some((b) => !b.isConnected))) && (
+                    <div className="rounded-2xl border border-[#F4C7D8] dark:border-rose-800/50 bg-gradient-to-br from-[#FFFDFD] via-[#FFF6F9] to-[#FCE4EE] dark:from-rose-950/30 dark:to-slate-900 p-3 space-y-2.5 shadow-sm">
+                      <div className="flex items-center justify-between px-0.5">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9D4E6D] dark:text-pink-300">
+                          <Cake className="h-3.5 w-3.5 text-[#E56997]" /> Campus Community
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white/90 border border-[#F4C7D8] text-[10px] font-bold text-[#B54877]">
+                          {communityBirthdayNotifs.length || todayBirthdays.filter((b) => !b.isConnected).length}
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {communityBirthdayNotifs.length > 0
+                          ? communityBirthdayNotifs.map((n) => renderBirthdayPersonCard(n))
+                          : todayBirthdays
+                              .filter((b) => !b.isConnected)
+                              .map((b) => renderBirthdayPersonCard(null, b))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
           ) : visibleNotifications.length === 0 ? (
             <div className="p-10 text-center">
               <div className="w-11 h-11 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center mx-auto mb-2.5">
@@ -346,10 +713,10 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                       handleClickNotification(n);
                     }
                   }}
-                  className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors cursor-pointer ${
+                  className={`w-full flex items-start gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                     isBirthday
-                      ? 'bg-gradient-to-r from-[#FFF6F9] to-[#FCEBF2] hover:from-[#FFF0F5] hover:to-[#FADCE9] dark:bg-rose-950/20'
-                      : `hover:bg-slate-50 dark:hover:bg-slate-700/50 ${!n.read ? 'bg-slate-50/90 dark:bg-slate-900/40' : ''}`
+                      ? 'border-[#F5C6D6] bg-gradient-to-br from-[#FFF9FB] via-[#FFF3F7] to-[#FCEBF2] hover:border-[#EC7CA8] dark:bg-rose-950/20 shadow-sm'
+                      : `border-slate-100 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-700/50 ${!n.read ? 'bg-slate-50/90 dark:bg-slate-900/40' : 'bg-white dark:bg-slate-800'}`
                   }`}
                 >
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${

@@ -43,11 +43,11 @@ async function ensureBirthdayNotifications(reqUser, enrichedBirthdays, year) {
       }
     }
 
-    // Ensure connected friends' birthday reminder notifications exist for today
+    // Ensure today's campus birthday reminder notifications exist for all non-self birthdays
     for (const b of enrichedBirthdays) {
-      if (b.isSelf || !b.isConnected) continue;
+      if (b.isSelf) continue;
       const uid = typeof b.userId === 'object' && b.userId !== null ? String(b.userId._id) : String(b.userId);
-      const friendName = (typeof b.userId === 'object' && b.userId?.name) || b.userName || 'Your connection';
+      const friendName = (typeof b.userId === 'object' && b.userId?.name) || b.userName || 'A campus member';
       const friendUrl = `#birthday-friend-${uid}-${year}`;
       const existing = await Notification.findOne({
         userId: reqUser.id,
@@ -60,7 +60,9 @@ async function ensureBirthdayNotifications(reqUser, enrichedBirthdays, year) {
           userId: reqUser.id,
           userEmail: me.email || reqUser.email || 'member@msec.edu.in',
           title: `🎂 It's ${friendName}'s Birthday Today!`,
-          message: `Send a warm birthday wish to ${friendName} — it will appear in their notifications & chats.`,
+          message: b.isConnected
+            ? `Send a warm birthday wish to ${friendName} — it will appear in their notifications & chats.`
+            : `${friendName} from the MSEC community is celebrating today! Send a warm birthday wish.`,
           url: friendUrl,
           type: 'birthday',
           senderId: uid,

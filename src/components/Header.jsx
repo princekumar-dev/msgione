@@ -15,6 +15,7 @@ export default function Header({ user, onLogout }) {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [anchorPos, setAnchorPos] = useState({ top: 92, right: 24 });
   const [notifCount, setNotifCount] = useState(0);
+  const [notifCounts, setNotifCounts] = useState({ birthday: 0, requests: 0, other: 0 });
   const headerRef = useRef(null);
   const dropdownRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -53,12 +54,25 @@ export default function Header({ user, onLogout }) {
     if (!auth?.token) return;
     const fetchCount = () => {
       apiClient.get('/api/notifications/count', { cache: false }).then(r => {
-        if (r.success) setNotifCount(r.unreadCount || 0);
+        if (r.success) {
+          setNotifCount(r.unreadCount || 0);
+          if (r.counts) {
+            setNotifCounts({
+              birthday: r.counts.birthday || 0,
+              requests: r.counts.requests || 0,
+              other: r.counts.other || 0,
+            });
+          }
+        }
       }).catch(() => {});
     };
     fetchCount();
     const iv = setInterval(fetchCount, 30000);
-    return () => clearInterval(iv);
+    window.addEventListener('msgione:badgesUpdated', fetchCount);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener('msgione:badgesUpdated', fetchCount);
+    };
   }, [auth?.token]);
 
   useEffect(() => {
@@ -255,11 +269,36 @@ export default function Header({ user, onLogout }) {
                   aria-expanded={showDropdown}
                 >
                   <Bell className="h-[18px] w-[18px]" strokeWidth={2} />
-                  {notifCount > 0 && (
-                    <span className="absolute -right-1 -top-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full border-2 border-white bg-[#F1A78C] text-[9px] font-black text-[#26363A]">
-                      {notifCount > 9 ? '9+' : notifCount}
-                    </span>
-                  )}
+                  {notifCount > 0 && (() => {
+                    const primaryTypeClass =
+                      notifCounts.birthday > 0
+                        ? 'bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white'
+                        : notifCounts.requests > 0
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-[#F1A78C] text-[#26363A]';
+                    const secondaryDotClass =
+                      notifCounts.birthday > 0 && notifCounts.requests > 0
+                        ? 'bg-blue-600'
+                        : notifCounts.birthday > 0 && notifCounts.other > 0
+                        ? 'bg-[#F1A78C]'
+                        : notifCounts.requests > 0 && notifCounts.other > 0
+                        ? 'bg-[#F1A78C]'
+                        : null;
+                    return (
+                      <>
+                        {secondaryDotClass && (
+                          <span
+                            className={`absolute -left-0.5 -top-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${secondaryDotClass}`}
+                          />
+                        )}
+                        <span
+                          className={`absolute -right-1 -top-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full border-2 border-white text-[9px] font-black shadow-sm ${primaryTypeClass}`}
+                        >
+                          {notifCount > 9 ? '9+' : notifCount}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </button>
                 <button
                   onClick={toggleSettings}

@@ -27,8 +27,26 @@ async function getNotifications(req, res) {
 
 async function getCount(req, res) {
   try {
-    const count = await Notification.countDocuments({ userId: req.user.id, read: false });
-    return res.json({ success: true, unreadCount: count });
+    const unread = await Notification.find({ userId: req.user.id, read: false })
+      .select('type')
+      .lean();
+    let birthday = 0;
+    let requests = 0;
+    let other = 0;
+    for (const n of unread) {
+      if (n.type === 'birthday' || n.type === 'birthday_wish') {
+        birthday += 1;
+      } else if (n.type === 'connection' || n.type === 'connection_request') {
+        requests += 1;
+      } else {
+        other += 1;
+      }
+    }
+    return res.json({
+      success: true,
+      unreadCount: unread.length,
+      counts: { birthday, requests, other },
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to get count' });
   }

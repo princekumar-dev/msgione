@@ -95,7 +95,7 @@ export default function Birthday() {
         padding="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <Link to={`/profile/${uid}`} className="flex items-center gap-4 min-w-0 group">
-          <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#387E89] via-[#66C7C0] to-[#F1A78C] flex-shrink-0">
+          <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#EC7CA8] via-[#F472B6] to-[#F9A8D4] flex-shrink-0">
             {photo ? (
               <img
                 src={photo}
@@ -174,11 +174,11 @@ export default function Birthday() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-5">
-      <GlassPanel padding="p-6 sm:p-8 text-center relative overflow-hidden">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#387E89] via-[#66C7C0] to-[#F1A78C] text-white shadow-lg mb-3">
+      <GlassPanel padding="p-6 sm:p-8 text-center relative overflow-hidden bg-gradient-to-br from-[#FFF9FB] via-[#FDF0F5] to-[#FCE4EE] dark:from-rose-950/40 dark:via-slate-900 dark:to-pink-950/30 border-[#F5C6D6] dark:border-rose-800/60">
+        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-[#F9A8D4] via-[#EC7CA8] to-[#E56997] text-white border border-[#FCE7F3] shadow-[0_10px_25px_rgba(236,124,168,0.35)] mb-3">
           <Gift className="h-7 w-7" />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white mb-1">
+        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-[#5E233C] dark:text-white mb-1">
           Today&apos;s Birthdays
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
