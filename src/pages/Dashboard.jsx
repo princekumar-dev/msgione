@@ -328,6 +328,7 @@ export default function Dashboard({ user }) {
                 <img
                   src={currentUser.profilePhoto}
                   alt={currentUser.name}
+                  decoding="async"
                   className="w-14 h-14 rounded-2xl object-cover border border-[#E5EAE7] shadow-sm"
                 />
               ) : (
@@ -482,6 +483,7 @@ export default function Dashboard({ user }) {
                         <img
                           src={currentUser.profilePhoto}
                           alt={currentUser.name}
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -531,7 +533,7 @@ export default function Dashboard({ user }) {
                       >
                         <span className="block w-full h-full rounded-full overflow-hidden border-2 border-white dark:border-slate-900 bg-slate-100 dark:bg-slate-800">
                           {authorPhoto ? (
-                            <img src={authorPhoto} alt={authorName} className="w-full h-full object-cover" />
+                            <img src={authorPhoto} alt={authorName} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                           ) : (
                             <span className="w-full h-full brand-gold-gradient text-white font-bold text-xs flex items-center justify-center">
                               {authorInit}
@@ -596,33 +598,33 @@ export default function Dashboard({ user }) {
               ? posts.filter((p) => (p.content || '').toLowerCase().includes(topicFilter.toLowerCase()))
               : posts;
             return visiblePosts.length === 0 ? (
-            <GlassPanel padding="p-10 text-center">
-              <div className="w-14 h-14 rounded-2xl royal-gradient text-amber-300 flex items-center justify-center mx-auto mb-3 shadow-md">
-                <Newspaper className="h-6 w-6" />
+              <GlassPanel padding="p-10 text-center">
+                <div className="w-14 h-14 rounded-2xl royal-gradient text-amber-300 flex items-center justify-center mx-auto mb-3 shadow-md">
+                  <Newspaper className="h-6 w-6" />
+                </div>
+                <h3 className="font-bold text-base text-slate-900 dark:text-white mb-1">
+                  {topicFilter ? `No updates matching "${topicFilter}"` : 'No campus updates yet'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                  {topicFilter
+                    ? 'Clear the topic filter or share a new post on this topic.'
+                    : 'Share a photo, video, or campus update to kick off the conversation!'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => (topicFilter ? setTopicFilter('') : openComposer('post'))}
+                  className="btn-royal text-white px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="h-4 w-4" /> {topicFilter ? 'Show All Updates' : 'Share First Update'}
+                </button>
+              </GlassPanel>
+            ) : (
+              <div className="space-y-4">
+                {visiblePosts.map((post) => (
+                  <PostCard key={post._id} post={post} currentUser={currentUser} />
+                ))}
               </div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white mb-1">
-                {topicFilter ? `No updates matching "${topicFilter}"` : 'No campus updates yet'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                {topicFilter
-                  ? 'Clear the topic filter or share a new post on this topic.'
-                  : 'Share a photo, video, or campus update to kick off the conversation!'}
-              </p>
-              <button
-                type="button"
-                onClick={() => (topicFilter ? setTopicFilter('') : openComposer('post'))}
-                className="btn-royal text-white px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <Plus className="h-4 w-4" /> {topicFilter ? 'Show All Updates' : 'Share First Update'}
-              </button>
-            </GlassPanel>
-          ) : (
-            <div className="space-y-4">
-              {visiblePosts.map((post) => (
-                <PostCard key={post._id} post={post} currentUser={currentUser} />
-              ))}
-            </div>
-          );
+            );
           })()}
         </main>
 
@@ -652,6 +654,8 @@ export default function Dashboard({ user }) {
                           <img
                             src={person.profilePhoto}
                             alt={person.name}
+                            loading="lazy"
+                            decoding="async"
                             className="w-9 h-9 rounded-xl object-cover flex-shrink-0"
                           />
                         ) : (
@@ -741,11 +745,10 @@ export default function Dashboard({ user }) {
                           key={topic}
                           type="button"
                           onClick={() => setTopicFilter(active ? '' : topic)}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-colors ${
-                            active
-                              ? 'bg-[#387E89] text-white border-[#387E89]'
-                              : 'bg-white dark:bg-slate-800 text-[#26363A] dark:text-slate-200 border-[#DCE5E1] dark:border-slate-700 hover:border-[#387E89]'
-                          }`}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-colors ${active
+                            ? 'bg-[#387E89] text-white border-[#387E89]'
+                            : 'bg-white dark:bg-slate-800 text-[#26363A] dark:text-slate-200 border-[#DCE5E1] dark:border-slate-700 hover:border-[#387E89]'
+                            }`}
                         >
                           <span>#{topic}</span>
                           <span className={`text-[10px] ${active ? 'text-white/85' : 'text-slate-400'}`}>
@@ -785,7 +788,7 @@ export default function Dashboard({ user }) {
                     <div key={b._id} className="flex items-center justify-between gap-2">
                       <Link to={bId ? `/profile/${bId}` : '#'} className="flex items-center gap-2 min-w-0">
                         {bPhoto ? (
-                          <img src={bPhoto} alt={bName} className="w-8 h-8 rounded-full object-cover border border-[#F5C6D6] flex-shrink-0" />
+                          <img src={bPhoto} alt={bName} loading="lazy" decoding="async" className="w-8 h-8 rounded-full object-cover border border-[#F5C6D6] flex-shrink-0" />
                         ) : (
                           <div className="w-8 h-8 rounded-full bg-[#FCE7F3] text-[#A83B6B] text-[11px] font-bold flex items-center justify-center flex-shrink-0">
                             {bName[0]?.toUpperCase() || 'B'}
