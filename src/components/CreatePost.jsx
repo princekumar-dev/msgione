@@ -1,19 +1,11 @@
 import { useState, useRef } from 'react';
 import { Image as ImageIcon, Video as VideoIcon, Smile, X, Globe, Users, Building2, GraduationCap } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
+import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js';
 
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 15 * 1024 * 1024;
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function CreatePost({ currentUser, onPostCreated, compact = false, placeholder }) {
   const [content, setContent] = useState('');
@@ -61,7 +53,9 @@ export default function CreatePost({ currentUser, onPostCreated, compact = false
         continue;
       }
       try {
-        const dataUrl = await readFileAsDataUrl(file);
+        const dataUrl = isImage
+          ? await compressImageFile(file, { maxWidth: 1440, maxHeight: 1440, quality: 0.8 })
+          : await readFileAsDataUrl(file);
         added.push({ url: dataUrl, type: isVideo ? 'video' : 'image', name: file.name });
       } catch {
         setError(`Could not load "${file.name}".`);
@@ -126,6 +120,7 @@ export default function CreatePost({ currentUser, onPostCreated, compact = false
             <img
               src={currentUser.profilePhoto}
               alt={currentUser.name || 'User'}
+              decoding="async"
               className="w-10 h-10 rounded-full border-2 border-violet-200 dark:border-violet-800 object-cover flex-shrink-0"
             />
           ) : (
@@ -171,7 +166,7 @@ export default function CreatePost({ currentUser, onPostCreated, compact = false
                 {m.type === 'video' ? (
                   <video src={m.url} className="w-full h-full object-cover" controls />
                 ) : (
-                  <img src={m.url} className="w-full h-full object-cover" alt={m.name || 'upload'} />
+                  <img src={m.url} decoding="async" className="w-full h-full object-cover" alt={m.name || 'upload'} />
                 )}
                 <button
                   type="button"

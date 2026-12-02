@@ -100,6 +100,8 @@ export default function Birthday() {
               <img
                 src={photo}
                 alt={name}
+                loading="lazy"
+                decoding="async"
                 className="w-14 h-14 rounded-full object-cover border-2 border-white dark:border-slate-900"
               />
             ) : (

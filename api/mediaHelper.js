@@ -1,5 +1,65 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
 import { User } from '../models.js';
+
+const MEDIA_URL_BUCKET_SECONDS = 24 * 60 * 60;
+
+function mediaSignature(kind, recordId, mediaIndex, expiresAt) {
+  const secret = process.env.JWT_SECRET || 'msgione-default-secret-change-in-production';
+  return createHmac('sha256', secret)
+    .update(`${kind}:${recordId}:${mediaIndex}:${expiresAt}`)
+    .digest('hex');
+}
+
+function toSignedMediaUrl(kind, recordId, mediaIndex, value) {
+  if (!recordId || typeof value !== 'string' || !value.startsWith('data:image/')) return value;
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = Math.floor(now / MEDIA_URL_BUCKET_SECONDS) * MEDIA_URL_BUCKET_SECONDS + MEDIA_URL_BUCKET_SECONDS * 2;
+  const signature = mediaSignature(kind, recordId, mediaIndex, expiresAt);
+  return `/api/media/${kind}/${recordId}/${mediaIndex}?expires=${expiresAt}&signature=${signature}`;
+}
+
+export function verifySignedMediaUrl(kind, recordId, mediaIndex, expiresAt, signature) {
+  if (
+    !['post', 'story'].includes(kind) ||
+    !/^[a-f\d]{24}$/i.test(recordId) ||
+    !Number.isInteger(mediaIndex) ||
+    mediaIndex < 0 ||
+    !Number.isInteger(expiresAt) ||
+    expiresAt <= Math.floor(Date.now() / 1000) ||
+    typeof signature !== 'string' ||
+    !/^[a-f\d]{64}$/i.test(signature)
+  ) {
+    return false;
+  }
+
+  const expected = Buffer.from(mediaSignature(kind, recordId, mediaIndex, expiresAt), 'hex');
+  const provided = Buffer.from(signature, 'hex');
+  return expected.length === provided.length && timingSafeEqual(expected, provided);
+}
+
+export function sanitizePostMedia(post) {
+  if (!post || typeof post !== 'object') return post;
+  const record = typeof post.toObject === 'function' ? post.toObject() : post;
+  const recordId = record._id || record.id;
+  if (!Array.isArray(record.media)) return record;
+  return {
+    ...record,
+    media: record.media.map((item, index) => ({
+      ...item,
+      url: toSignedMediaUrl('post', recordId, index, item.url),
+    })),
+  };
+}
+
+export function sanitizeStoryMedia(story) {
+  if (!story || typeof story !== 'object') return story;
+  const record = typeof story.toObject === 'function' ? story.toObject() : story;
+  return {
+    ...record,
+    mediaUrl: toSignedMediaUrl('story', record._id || record.id, 0, record.mediaUrl),
+  };
+}
 
 function toUserMediaUrl(kind, userId, mediaValue, versionDate) {
   const mediaPath = `/api/users/${kind}/${userId}`;

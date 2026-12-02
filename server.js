@@ -93,6 +93,7 @@ app.use('/api', async (req, res, next) => {
   if (req.method === 'OPTIONS') return next();
   if ((req.path === '/auth/login' || req.path === '/auth/signup') && req.method === 'POST') return next();
   if (req.path === '/health') return next();
+  if (req.method === 'GET' && req.path.startsWith('/media/')) return next();
   if (req.method === 'GET' && (req.path.startsWith('/users/avatar/') || req.path.startsWith('/users/cover/'))) return next();
   authenticate(req, res, next);
 });
@@ -130,6 +131,7 @@ import notificationsHandler from './api/notifications.js';
 import birthdayHandler from './api/birthday.js';
 import storiesHandler from './api/stories.js';
 import campusHandler from './api/campus.js';
+import mediaHandler from './api/media.js';
 
 app.get('/api/debug', (req, res) => {
   res.json({ message: 'msgione Server is running!', timestamp: new Date().toISOString(), version: '1.0.0' });
@@ -149,6 +151,7 @@ app.use('/api/notifications', notificationsHandler);
 app.use('/api/birthday', birthdayHandler);
 app.use('/api/stories', storiesHandler);
 app.use('/api/campus', campusHandler);
+app.use('/api/media', mediaHandler);
 
 // Connect to MongoDB and start server
 connectToDatabase()

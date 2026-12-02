@@ -17,21 +17,13 @@ import {
   BadgeCheck,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
+import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 import { ChatListSkeleton } from '../components/MsgiLoader.jsx';
 import { ensureUserE2eeKeyPair, encryptText, decryptText, encryptMediaList, decryptMediaList } from '../utils/e2ee.js';
 import { useToast } from '../components/ToastContext.jsx';
 
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀', '🌟', '✨'];
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function Messages({ user }) {
   const { showToast } = useToast();
@@ -255,8 +247,10 @@ export default function Messages({ user }) {
     for (const f of files) {
       if (f.size > 10 * 1024 * 1024) continue;
       try {
-        const url = await readFileAsDataUrl(f);
         const type = f.type.startsWith('video/') ? 'video' : f.type.startsWith('image/') ? 'image' : 'file';
+        const url = type === 'image'
+          ? await compressImageFile(f, { maxWidth: 1440, maxHeight: 1440, quality: 0.8 })
+          : await readFileAsDataUrl(f);
         setMedia((prev) => [...prev, { url, type, fileName: f.name }].slice(0, 4));
       } catch {
         // ignore
@@ -554,6 +548,8 @@ export default function Messages({ user }) {
                         <img
                           src={p.profilePhoto}
                           alt={p.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-8 h-8 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
                         />
                       ) : (
@@ -613,6 +609,8 @@ export default function Messages({ user }) {
                         <img
                           src={p.profilePhoto}
                           alt={p.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200"
                         />
                       ) : (
@@ -674,6 +672,8 @@ export default function Messages({ user }) {
                           <img
                             src={p.profilePhoto}
                             alt={p.name}
+                            loading="lazy"
+                            decoding="async"
                             className="w-10 h-10 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
                           />
                         ) : (
@@ -740,6 +740,7 @@ export default function Messages({ user }) {
                         <img
                           src={activePartner.profilePhoto}
                           alt={activePartner.name}
+                          decoding="async"
                           className="w-10 h-10 rounded-full object-cover flex-shrink-0 border border-[#E5EAE7] shadow-sm"
                         />
                       ) : (
@@ -860,7 +861,7 @@ export default function Messages({ user }) {
                                 item.type === 'video' ? (
                                   <video key={mi} src={item.url} controls className="rounded-xl max-h-60 w-full object-cover" />
                                 ) : (
-                                  <img key={mi} src={item.url} alt="attachment" className="rounded-xl max-h-60 w-full object-cover" />
+                                  <img key={mi} src={item.url} alt="attachment" loading="lazy" decoding="async" className="rounded-xl max-h-60 w-full object-cover" />
                                 )
                               )}
                             </div>
@@ -886,7 +887,7 @@ export default function Messages({ user }) {
                       {m.type === 'video' ? (
                         <video src={m.url} className="w-full h-full object-cover" />
                       ) : (
-                        <img src={m.url} alt="preview" className="w-full h-full object-cover" />
+                        <img src={m.url} alt="preview" decoding="async" className="w-full h-full object-cover" />
                       )}
                       <button
                         type="button"

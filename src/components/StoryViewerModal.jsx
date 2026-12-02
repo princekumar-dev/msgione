@@ -214,6 +214,7 @@ export default function StoryViewerModal({
               <img
                 src={story.mediaUrl}
                 alt={story.caption || authorName}
+                decoding="async"
                 style={{ filter: story.filter || 'none' }}
                 className="w-full h-full object-contain select-none"
               />

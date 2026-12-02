@@ -180,14 +180,14 @@ export default function Profile({ user }) {
       <GlassPanel padding={`p-0 overflow-hidden ${birthdayToday ? 'border-[#F5C6D6] bg-gradient-to-br from-[#FFF9FB] via-[#FDF0F5] to-[#FCE4EE]' : ''}`}>
         <div className="relative">
           {profile.coverPhoto ? (
-            <img src={profile.coverPhoto} alt="Cover" className="w-full h-44 object-cover" />
+            <img src={profile.coverPhoto} alt="Cover" loading="eager" decoding="async" className="w-full h-44 object-cover" />
           ) : (
             <div className={`w-full h-36 ${birthdayToday ? 'bg-gradient-to-r from-[#F9A8D4] via-[#FBCFE8] to-[#FDE68A]' : 'royal-gradient'}`} />
           )}
           <div className="absolute -bottom-10 left-6 sm:left-8 z-10">
             <div className={`relative rounded-full ${birthdayToday ? 'p-1.5 bg-gradient-to-tr from-[#F9A8D4] via-[#FDE68A] to-[#EC7CA8] shadow-[0_0_26px_rgba(236,124,168,0.48)]' : 'p-1 bg-white dark:bg-slate-900 shadow-lg'}`}>
               {profile.profilePhoto ? (
-                <img src={profile.profilePhoto} alt={profile.name} className="w-24 h-24 rounded-full border-4 border-white dark:border-slate-900 object-cover" />
+                <img src={profile.profilePhoto} alt={profile.name} loading="eager" decoding="async" className="w-24 h-24 rounded-full border-4 border-white dark:border-slate-900 object-cover" />
               ) : (
                 <div className="w-24 h-24 rounded-full border-4 border-white dark:border-slate-900 bg-slate-900 text-white font-black text-2xl flex items-center justify-center">
                   {initials}

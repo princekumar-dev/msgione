@@ -290,7 +290,7 @@ export default function Settings({ user }) {
           <GlassPanel padding="p-0 overflow-hidden">
             <div className="relative h-28">
               {form.coverPhoto ? (
-                <img src={form.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+                <img src={form.coverPhoto} alt="Cover" decoding="async" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full royal-gradient" />
               )}
@@ -316,6 +316,7 @@ export default function Settings({ user }) {
                   <img
                     src={form.profilePhoto}
                     alt={form.name}
+                    decoding="async"
                     className="w-20 h-20 rounded-full object-cover border-4 border-white dark:border-slate-900 shadow-lg"
                   />
                 ) : (
@@ -585,7 +586,7 @@ export default function Settings({ user }) {
               {photoModalField === 'coverPhoto' ? (
                 <div className="w-full h-28 rounded-2xl overflow-hidden border border-[#E5EAE7] dark:border-slate-700">
                   {form.coverPhoto ? (
-                    <img src={form.coverPhoto} alt="Cover preview" className="w-full h-full object-cover" />
+                    <img src={form.coverPhoto} alt="Cover preview" decoding="async" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full royal-gradient" />
                   )}
@@ -596,6 +597,7 @@ export default function Settings({ user }) {
                     <img
                       src={form.profilePhoto}
                       alt="Profile preview"
+                      decoding="async"
                       className="w-24 h-24 rounded-full object-cover border-4 border-[#F7F8F5] dark:border-slate-800 shadow-md"
                     />
                   ) : (

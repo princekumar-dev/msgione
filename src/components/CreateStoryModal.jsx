@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { X, Image as ImageIcon, Video as VideoIcon, Clock, Sparkles } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
+import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js';
 
 const GRADIENTS = [
   'from-slate-900 via-blue-900 to-slate-800',
@@ -9,15 +10,6 @@ const GRADIENTS = [
   'from-emerald-600 via-teal-700 to-slate-900',
   'from-pink-600 via-rose-600 to-amber-500',
 ];
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
   const [mediaUrl, setMediaUrl] = useState('');
@@ -40,9 +32,12 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
     }
     setError(null);
     try {
-      const url = await readFileAsDataUrl(file);
+      const isVideo = file.type.startsWith('video/');
+      const url = isVideo
+        ? await readFileAsDataUrl(file)
+        : await compressImageFile(file, { maxWidth: 1080, maxHeight: 1920, quality: 0.8 });
       setMediaUrl(url);
-      setMediaType(file.type.startsWith('video/') ? 'video' : 'image');
+      setMediaType(isVideo ? 'video' : 'image');
     } catch {
       setError('Could not load selected file.');
     }
@@ -111,7 +106,7 @@ export default function CreateStoryModal({ isOpen, onClose, onStoryCreated }) {
               mediaType === 'video' ? (
                 <video src={mediaUrl} className="w-full h-full object-cover" controls />
               ) : (
-                <img src={mediaUrl} alt="Story preview" className="w-full h-full object-cover" />
+                <img src={mediaUrl} alt="Story preview" decoding="async" className="w-full h-full object-cover" />
               )
             ) : (
               <div className={`w-full h-full bg-gradient-to-br ${bgGradient} flex items-center justify-center p-5 text-center`}>

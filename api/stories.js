@@ -1,5 +1,5 @@
 import { Story, User, Conversation, Message, Notification } from '../models.js';
-import { sanitizeAuthorAvatar, toAvatarUrl } from './mediaHelper.js';
+import { sanitizeAuthorAvatar, sanitizeStoryMedia, toAvatarUrl } from './mediaHelper.js';
 
 export default async function storiesHandler(req, res) {
   if (req.method === 'GET') return getStories(req, res);
@@ -19,7 +19,10 @@ async function getStories(req, res) {
       .sort({ createdAt: -1 })
       .limit(30)
       .lean();
-    return res.json({ success: true, stories: stories.map(sanitizeAuthorAvatar) });
+    return res.json({
+      success: true,
+      stories: stories.map((story) => sanitizeStoryMedia(sanitizeAuthorAvatar(story))),
+    });
   } catch (err) {
     console.error('Get stories error:', err);
     return res.status(500).json({ success: false, error: 'Failed to load stories' });
@@ -54,7 +57,7 @@ async function createStory(req, res) {
       viewers: [req.user.id],
     });
 
-    return res.status(201).json({ success: true, story });
+    return res.status(201).json({ success: true, story: sanitizeStoryMedia(story) });
   } catch (err) {
     console.error('Create story error:', err);
     return res.status(500).json({ success: false, error: 'Failed to create story' });

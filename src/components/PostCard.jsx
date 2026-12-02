@@ -330,6 +330,8 @@ export default function PostCard({ post, currentUser }) {
             <img
               src={authorPhoto}
               alt={authorName}
+              loading="lazy"
+              decoding="async"
               className="w-10 h-10 rounded-full object-cover border-2 border-[#E5EAE7] dark:border-slate-700 flex-shrink-0"
             />
           ) : (
@@ -432,6 +434,8 @@ export default function PostCard({ post, currentUser }) {
               ) : (
                 <img
                   src={m.url}
+                  loading="lazy"
+                  decoding="async"
                   onClick={() => setLightboxUrl(m.url)}
                   className="w-full h-full max-h-[480px] object-cover cursor-pointer hover:scale-[1.01] transition-transform"
                   alt="Post media"
@@ -608,6 +612,7 @@ export default function PostCard({ post, currentUser }) {
           <img
             src={lightboxUrl}
             alt="Full view"
+            decoding="async"
             className="max-h-[90vh] max-w-[90vw] rounded-2xl object-contain"
             onClick={(e) => e.stopPropagation()}
           />

@@ -430,7 +430,7 @@ export default function WorldNetworkMap({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-10 h-10 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0 overflow-hidden">
                       {selectedUser.profilePhoto ? (
-                        <img src={selectedUser.profilePhoto} alt={selectedUser.name} className="w-full h-full object-cover" />
+                        <img src={selectedUser.profilePhoto} alt={selectedUser.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                       ) : (
                         getInitials(selectedUser.name)
                       )}

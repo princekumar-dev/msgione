@@ -125,7 +125,7 @@ export default function BottomNav({ user }) {
                 >
                   <span className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center">
                     {user?.profilePhoto ? (
-                      <img src={user.profilePhoto} alt={user.name || 'Profile'} className="w-full h-full object-cover" />
+                      <img src={user.profilePhoto} alt={user.name || 'Profile'} decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <span className="w-full h-full royal-gradient text-white text-[10px] font-bold flex items-center justify-center">
                         {initials}

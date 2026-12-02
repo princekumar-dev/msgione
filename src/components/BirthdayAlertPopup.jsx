@@ -122,7 +122,7 @@ export default function BirthdayAlertPopup({ user }) {
                 <Link to={`/profile/${uid}`} onClick={handleDismiss} className="flex items-center gap-2.5 min-w-0">
                   <div className="p-0.5 rounded-full bg-gradient-to-tr from-amber-400 via-rose-500 to-violet-600 flex-shrink-0">
                     {photo ? (
-                      <img src={photo} alt={name} className="w-9 h-9 rounded-full object-cover border border-white" />
+                      <img src={photo} alt={name} loading="lazy" decoding="async" className="w-9 h-9 rounded-full object-cover border border-white" />
                     ) : (
                       <div className="w-9 h-9 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center border border-white">
                         {(name || 'U')[0].toUpperCase()}

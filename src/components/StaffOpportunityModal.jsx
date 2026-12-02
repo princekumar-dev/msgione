@@ -561,7 +561,7 @@ export default function StaffOpportunityModal({
               {posterUrl ? (
                 <div className="space-y-2">
                   <div className="relative rounded-2xl overflow-hidden border border-[#E5EAE7] dark:border-slate-700 bg-slate-50">
-                    <img src={posterUrl} alt="Event poster" className="w-full max-h-48 object-cover" />
+                    <img src={posterUrl} alt="Event poster" loading="lazy" decoding="async" className="w-full max-h-48 object-cover" />
                     <button
                       type="button"
                       onClick={() => {
@@ -645,7 +645,7 @@ export default function StaffOpportunityModal({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {user?.profilePhoto ? (
-                    <img src={user.profilePhoto} alt="" className="w-9 h-9 rounded-full object-cover border border-[#E5EAE7]" />
+                    <img src={user.profilePhoto} alt="" decoding="async" className="w-9 h-9 rounded-full object-cover border border-[#E5EAE7]" />
                   ) : (
                     <div className="w-9 h-9 rounded-full bg-[#387E89] text-white text-xs font-bold flex items-center justify-center">
                       {initials}
@@ -720,7 +720,7 @@ export default function StaffOpportunityModal({
 
               {posterUrl && (
                 <div className="rounded-2xl overflow-hidden border border-[#E5EAE7]">
-                  <img src={posterUrl} alt="Poster preview" className="w-full max-h-52 object-cover" />
+                  <img src={posterUrl} alt="Poster preview" decoding="async" className="w-full max-h-52 object-cover" />
                 </div>
               )}
 

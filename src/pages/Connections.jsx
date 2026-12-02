@@ -512,6 +512,8 @@ export default function Connections({ user }) {
                           <img
                             src={person.profilePhoto}
                             alt={person.name}
+                            loading="lazy"
+                            decoding="async"
                             className="network-directory-card__avatar w-12 h-12 rounded-2xl object-cover ring-2 ring-[#E5EAE7] dark:ring-slate-700 shadow-sm"
                           />
                         ) : (
@@ -682,6 +684,8 @@ export default function Connections({ user }) {
                       <img
                         src={sender.profilePhoto}
                         alt={sender?.name || 'Member'}
+                        loading="lazy"
+                        decoding="async"
                         className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
                       />
                     ) : (
@@ -734,6 +738,8 @@ export default function Connections({ user }) {
                     <img
                       src={person.profilePhoto}
                       alt={person.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
                     />
                   ) : (

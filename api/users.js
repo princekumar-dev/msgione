@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
+import sharp from 'sharp';
 import { LRUCache } from 'lru-cache';
 import { User, Connection, Birthday, Post, Story, SkillEndorsement } from '../models.js';
 import { getAlumniBadgeSummaries } from './campus.js';
@@ -6,6 +8,7 @@ import {
   attachPostUserMedia,
   fetchUserMediaProfiles,
   sanitizeAuthorAvatar,
+  sanitizePostMedia,
   sanitizeUserMedia,
   toAvatarUrl,
   userMediaProjectionStages,
@@ -36,7 +39,8 @@ export default async function usersHandler(req, res) {
 async function serveUserMedia(req, res, field) {
   try {
     const userId = req.path.split('/').pop();
-    const cacheKey = `${field}:${userId}`;
+    const version = typeof req.query.v === 'string' && req.query.v ? req.query.v : 'current';
+    const cacheKey = `${field}:${userId}:${version}`;
     let cached = mediaCache.get(cacheKey);
 
     if (!cached) {
@@ -48,20 +52,41 @@ async function serveUserMedia(req, res, field) {
         return res.redirect(302, raw);
       }
 
-      const match = raw.match(/^data:([^;]+);base64,(.+)$/);
+      const match = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/);
       if (!match) return res.status(404).end();
 
       const mime = match[1];
-      const buf = Buffer.from(match[2], 'base64');
-      const ver = user.updatedAt ? new Date(user.updatedAt).getTime() : buf.length;
-      const etag = `"${field}-${userId}-${ver}"`;
-      cached = { mime, buf, etag };
+      const original = Buffer.from(match[2], 'base64');
+      if (!original.length || original.length > 20 * 1024 * 1024) return res.status(413).end();
+
+      let buf = original;
+      let contentType = mime;
+      if (mime !== 'image/gif' && mime !== 'image/svg+xml') {
+        const dimensions = field === 'profilePhoto'
+          ? { width: 512, height: 512 }
+          : { width: 1800, height: 1200 };
+        buf = await sharp(original, { limitInputPixels: 40000000 })
+          .rotate()
+          .resize({ ...dimensions, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 78, effort: 4 })
+          .toBuffer();
+        contentType = 'image/webp';
+      }
+
+      const etag = `"${createHash('sha256').update(buf).digest('hex')}"`;
+      cached = { mime: contentType, buf, etag };
       mediaCache.set(cacheKey, cached);
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    res.setHeader(
+      'Cache-Control',
+      version === 'current'
+        ? 'public, max-age=300, stale-while-revalidate=600'
+        : 'public, max-age=31536000, immutable'
+    );
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('ETag', cached.etag);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
 
     if (req.headers['if-none-match'] === cached.etag) {
       return res.status(304).end();
@@ -69,8 +94,9 @@ async function serveUserMedia(req, res, field) {
 
     res.setHeader('Content-Type', cached.mime);
     return res.send(cached.buf);
-  } catch {
-    return res.status(404).end();
+  } catch (error) {
+    console.error('User media delivery error:', error);
+    return res.status(500).end();
   }
 }
 
@@ -368,7 +394,7 @@ async function getUserPosts(req, res) {
 
     return res.json({
       success: true,
-      posts: posts.map((post) => sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles))),
+      posts: posts.map((post) => sanitizePostMedia(sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles)))),
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to fetch user posts' });

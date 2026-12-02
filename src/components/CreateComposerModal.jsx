@@ -391,7 +391,7 @@ export default function CreateComposerModal({
                         {m.type === 'video' ? (
                           <video src={m.url} className="w-full h-full object-cover" />
                         ) : (
-                          <img src={m.url} alt="" className="w-full h-full object-cover" />
+                          <img src={m.url} alt="" decoding="async" className="w-full h-full object-cover" />
                         )}
                         <button
                           type="button"
@@ -570,7 +570,7 @@ export default function CreateComposerModal({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     {currentUser?.profilePhoto ? (
-                      <img src={currentUser.profilePhoto} alt="" className="w-9 h-9 rounded-full object-cover" />
+                      <img src={currentUser.profilePhoto} alt="" decoding="async" className="w-9 h-9 rounded-full object-cover" />
                     ) : (
                       <div className="w-9 h-9 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
                         {initials}
@@ -602,7 +602,7 @@ export default function CreateComposerModal({
                     {media[0].type === 'video' ? (
                       <video src={media[0].url} className="w-full h-44 object-cover" controls />
                     ) : (
-                      <img src={media[0].url} alt="preview" className="w-full h-44 object-cover" />
+                      <img src={media[0].url} alt="preview" decoding="async" className="w-full h-44 object-cover" />
                     )}
                   </div>
                 )}
@@ -641,6 +641,7 @@ export default function CreateComposerModal({
                     <img
                       src={storyMediaUrl}
                       alt="Story preview"
+                      decoding="async"
                       style={{ filter: activeFilterCss }}
                       className={`w-full h-full pointer-events-none ${fitContain ? 'object-contain' : 'object-cover'}`}
                     />

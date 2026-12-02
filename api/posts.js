@@ -3,6 +3,7 @@ import {
   attachPostUserMedia,
   fetchUserMediaProfiles,
   sanitizeAuthorAvatar,
+  sanitizePostMedia,
   toAvatarUrl,
 } from './mediaHelper.js';
 
@@ -131,7 +132,7 @@ async function getFeed(req, res) {
       .slice(0, Number(limit));
 
     const enrichedPosts = await enrichCampusActions(ranked, userId, req.user.role);
-    return res.json({ success: true, posts: enrichedPosts, count: enrichedPosts.length });
+    return res.json({ success: true, posts: enrichedPosts.map(sanitizePostMedia), count: enrichedPosts.length });
   } catch (err) {
     console.error('Feed error:', err);
     return res.status(500).json({ success: false, error: 'Failed to load feed' });
@@ -169,7 +170,7 @@ async function createPost(req, res) {
       category: resolvedCategory,
     });
 
-    return res.status(201).json({ success: true, post });
+    return res.status(201).json({ success: true, post: sanitizePostMedia(post) });
   } catch (err) {
     console.error('Create post error:', err);
     return res.status(500).json({ success: false, error: 'Failed to create post' });
@@ -280,7 +281,7 @@ async function getUserPosts(req, res) {
     );
     return res.json({
       success: true,
-      posts: enrichedPosts,
+      posts: enrichedPosts.map(sanitizePostMedia),
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load user posts' });

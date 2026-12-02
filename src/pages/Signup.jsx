@@ -65,7 +65,7 @@ export default function Signup() {
   return (
     <div className="relative flex min-h-screen flex-col bg-slate-950 text-slate-900">
       <div aria-hidden="true" className="fixed inset-0">
-        <img src="/images/campus.webp" alt="" className="h-full w-full object-cover object-center" />
+        <img src="/images/campus.webp" alt="" decoding="async" className="h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-slate-950/35" />
         <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-[#387E89]/30" />
       </div>
