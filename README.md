@@ -77,6 +77,33 @@ npm run dev:full
 | 🌐 **Alumni** | `alumni@msec.edu.in` | `Alumni123!` |
 | 🛡️ **Admin** | `admin@msec.edu.in` | `Admin123!` |
 
+### Temporary Presentation Demo Data
+
+The presentation seeder creates 12 clearly labeled fictional student, faculty, and alumni accounts plus connected campus activity. It is designed for the production `msgione` Atlas database, expires automatically after 24 hours, and can be removed early with the cleanup command. Do not use it to create permanent accounts.
+
+First validate the generated records without connecting to MongoDB:
+
+```bash
+npm run seed:demo -- --dry-run
+```
+
+In PowerShell, explicitly enable production seeding only for the operation:
+
+```powershell
+$env:DEMO_SEED_ALLOW_PRODUCTION = 'true'
+npm run seed:demo
+Remove-Item Env:DEMO_SEED_ALLOW_PRODUCTION
+```
+
+The seeder prints the temporary shared login password once. Save it for the presentation; it is not recoverable later.
+To remove the data before its expiry, run this separately:
+
+```powershell
+$env:DEMO_SEED_ALLOW_PRODUCTION = 'true'
+npm run cleanup:demo
+Remove-Item Env:DEMO_SEED_ALLOW_PRODUCTION
+```
+
 ---
 
 ## Project Structure
@@ -84,11 +111,15 @@ npm run dev:full
 ```text
 msgione/
 ├── server.js                  # Express API server (compression, helmet, rate limiting, JWT auth)
-├── models.js                  # Mongoose schemas (User, Post, Story, Connection, Conversation, Message, Notification, Birthday)
+├── models.js                  # Mongoose schemas, including expiring demo-data batches
 ├── seed-users.js              # Campus demo data seeder
 ├── lib/
 │   ├── mongo.js               # Cached MongoDB connection helper
+│   ├── demoDataLifecycle.js   # Expiry indexes and demo-batch cleanup
 │   └── auth.js                # JWT sign/verify & auth middleware
+├── scripts/
+│   ├── seed-presentation-demo.js   # Expiring end-to-end presentation data
+│   └── cleanup-presentation-demo.js # Early presentation data removal
 ├── api/
 │   ├── auth.js                # Login, signup, token verification, logout
 │   ├── users.js               # Profile, cached /avatar & /cover media endpoints, directory search, sync

@@ -11,6 +11,8 @@
     "server:dev": "node --watch server.js",
     "dev:full": "concurrently \"npm run server:dev\" \"npm run dev\"",
     "seed-users": "node seed-users.js",
+    "seed:demo": "node scripts/seed-presentation-demo.js",
+    "cleanup:demo": "node scripts/cleanup-presentation-demo.js",
     "test": "vitest",
     "test:run": "vitest run"
   },

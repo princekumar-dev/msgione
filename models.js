@@ -338,6 +338,37 @@ const EndorsementRequestSchema = new mongoose.Schema({
 EndorsementRequestSchema.index({ mentorId: 1, status: 1, createdAt: -1 });
 EndorsementRequestSchema.index({ studentId: 1, createdAt: -1 });
 
+const DemoDataBatchSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true },
+  expiresAt: { type: Date, required: true },
+  documentIds: { type: mongoose.Schema.Types.Mixed, required: true },
+}, { timestamps: true });
+DemoDataBatchSchema.index({ expiresAt: 1 });
+
+for (const schema of [
+  UserSchema,
+  PostSchema,
+  ConnectionSchema,
+  ConversationSchema,
+  MessageSchema,
+  NotificationSchema,
+  BirthdaySchema,
+  StorySchema,
+  AidRequestSchema,
+  AidPledgeSchema,
+  FacultyOpeningSchema,
+  OpeningInterestSchema,
+  EventRSVPSchema,
+  SkillEndorsementSchema,
+  AlumniAvailabilitySchema,
+  MentorshipRequestSchema,
+  OpportunityApplicationSchema,
+  EndorsementRequestSchema,
+]) {
+  schema.add({ demoExpiresAt: { type: Date } });
+  schema.index({ demoExpiresAt: 1 }, { expireAfterSeconds: 0 });
+}
+
 // Force clean models to prevent conflicts
 if (mongoose.models.User) delete mongoose.models.User;
 if (mongoose.models.Post) delete mongoose.models.Post;
@@ -357,6 +388,7 @@ if (mongoose.models.AlumniAvailability) delete mongoose.models.AlumniAvailabilit
 if (mongoose.models.MentorshipRequest) delete mongoose.models.MentorshipRequest;
 if (mongoose.models.OpportunityApplication) delete mongoose.models.OpportunityApplication;
 if (mongoose.models.EndorsementRequest) delete mongoose.models.EndorsementRequest;
+if (mongoose.models.DemoDataBatch) delete mongoose.models.DemoDataBatch;
 
 export const User = mongoose.model('User', UserSchema);
 export const Post = mongoose.model('Post', PostSchema);
@@ -376,3 +408,4 @@ export const AlumniAvailability = mongoose.model('AlumniAvailability', AlumniAva
 export const MentorshipRequest = mongoose.model('MentorshipRequest', MentorshipRequestSchema);
 export const OpportunityApplication = mongoose.model('OpportunityApplication', OpportunityApplicationSchema);
 export const EndorsementRequest = mongoose.model('EndorsementRequest', EndorsementRequestSchema);
+export const DemoDataBatch = mongoose.model('DemoDataBatch', DemoDataBatchSchema);

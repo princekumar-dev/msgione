@@ -5,6 +5,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { connectToDatabase } from './lib/mongo.js';
+import cron from 'node-cron';
+import { cleanupExpiredDemoBatches } from './lib/demoDataLifecycle.js';
 import mongoose from 'mongoose';
 import { authenticate } from './lib/auth.js';
 
@@ -157,6 +159,16 @@ app.use('/api/media', mediaHandler);
 connectToDatabase()
   .then(() => {
     console.log('📊 MongoDB connected successfully');
+    const cleanupDemoBatches = async () => {
+      try {
+        const cleaned = await cleanupExpiredDemoBatches();
+        if (cleaned > 0) console.log(`🧹 Removed ${cleaned} expired demo data batch(es)`);
+      } catch (error) {
+        console.error('Demo data cleanup error:', error);
+      }
+    };
+    cleanupDemoBatches();
+    cron.schedule('*/5 * * * *', cleanupDemoBatches);
   })
   .catch((err) => {
     console.error('❌ Failed to connect to MongoDB:', err.message);
