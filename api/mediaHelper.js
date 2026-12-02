@@ -80,7 +80,7 @@ export async function fetchUserMediaProfiles(userIds) {
   const users = await User.aggregate([
     { $match: { _id: { $in: ids } } },
     ...userMediaProjectionStages(),
-    { $project: { _id: 1, name: 1, role: 1, department: 1, batch: 1, updatedAt: 1, profilePhoto: 1 } },
+    { $project: { _id: 1, name: 1, role: 1, department: 1, batch: 1, updatedAt: 1, profilePhoto: 1, e2eePublicKey: 1 } },
   ]);
   return new Map(users.map((user) => [String(user._id), user]));
 }

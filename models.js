@@ -34,6 +34,13 @@ const UserSchema = new mongoose.Schema({
   },
   isActive: { type: Boolean, default: true },
   emailVerified: { type: Boolean, default: false },
+  e2eePublicKey: { type: String, default: '' },
+  mentorMetrics: {
+    endorsementsGiven: { type: Number, default: 0, min: 0 },
+    guidanceChats: { type: Number, default: 0, min: 0 },
+    helpfulSignals: { type: Number, default: 0, min: 0 },
+    dominanceScore: { type: Number, default: 0, min: 0 },
+  },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 }, { timestamps: true });
@@ -111,6 +118,7 @@ const ConversationSchema = new mongoose.Schema({
   isGroup: { type: Boolean, default: false },
   groupName: { type: String, trim: true },
   groupPhoto: { type: String },
+  aidRequestId: { type: mongoose.Schema.Types.ObjectId, ref: 'AidRequest' },
   lastMessage: { type: String },
   lastMessageAt: { type: Date, default: Date.now },
   unreadCount: { type: Number, default: 0 },
@@ -198,6 +206,138 @@ const StorySchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 }, { timestamps: true });
 
+const AidRequestSchema = new mongoose.Schema({
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  department: { type: String, required: true, trim: true },
+  batch: { type: String, trim: true },
+  category: {
+    type: String,
+    enum: ['competition', 'certification', 'hardware', 'cloud', 'other'],
+    required: true,
+  },
+  title: { type: String, required: true, trim: true, maxlength: 120 },
+  purpose: { type: String, required: true, trim: true, maxlength: 240 },
+  description: { type: String, required: true, trim: true, maxlength: 1500 },
+  amountNeeded: { type: Number, required: true, min: 1, max: 1000000 },
+  committedAmount: { type: Number, default: 0, min: 0 },
+  status: { type: String, enum: ['pending', 'verified', 'closed'], default: 'pending', index: true },
+  verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  verificationNote: { type: String, trim: true, maxlength: 500 },
+  verifiedAt: { type: Date },
+}, { timestamps: true });
+
+AidRequestSchema.index({ status: 1, department: 1, createdAt: -1 });
+
+const AidPledgeSchema = new mongoose.Schema({
+  aidRequestId: { type: mongoose.Schema.Types.ObjectId, ref: 'AidRequest', required: true },
+  sponsorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  kind: { type: String, enum: ['cash', 'direct-payment', 'voucher'], required: true },
+  amount: { type: Number, min: 0, default: 0 },
+  message: { type: String, trim: true, maxlength: 1000 },
+  conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true },
+}, { timestamps: true });
+
+AidPledgeSchema.index({ aidRequestId: 1, sponsorId: 1 }, { unique: true });
+
+const FacultyOpeningSchema = new mongoose.Schema({
+  facultyId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  title: { type: String, required: true, trim: true, maxlength: 120 },
+  openingType: { type: String, enum: ['research-lab', 'capstone', 'project'], required: true },
+  description: { type: String, required: true, trim: true, maxlength: 2000 },
+  department: { type: String, required: true, trim: true },
+  targetBatches: [{ type: String, trim: true }],
+  requiredSkills: [{ type: String, trim: true, maxlength: 40 }],
+  status: { type: String, enum: ['open', 'closed'], default: 'open', index: true },
+}, { timestamps: true });
+
+FacultyOpeningSchema.index({ status: 1, department: 1, createdAt: -1 });
+
+const OpeningInterestSchema = new mongoose.Schema({
+  openingId: { type: mongoose.Schema.Types.ObjectId, ref: 'FacultyOpening', required: true },
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  status: { type: String, enum: ['interested', 'shortlisted', 'declined'], default: 'interested' },
+}, { timestamps: true });
+
+OpeningInterestSchema.index({ openingId: 1, studentId: 1 }, { unique: true });
+
+const EventRSVPSchema = new mongoose.Schema({
+  postId: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', required: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+}, { timestamps: true });
+
+EventRSVPSchema.index({ postId: 1, userId: 1 }, { unique: true });
+EventRSVPSchema.index({ postId: 1, createdAt: 1 });
+
+const SkillEndorsementSchema = new mongoose.Schema({
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  facultyId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  skill: { type: String, required: true, trim: true, maxlength: 40 },
+  note: { type: String, trim: true, maxlength: 300 },
+}, { timestamps: true });
+
+SkillEndorsementSchema.index({ studentId: 1, facultyId: 1, skill: 1 }, { unique: true });
+SkillEndorsementSchema.index({ studentId: 1, createdAt: -1 });
+
+const AlumniAvailabilitySchema = new mongoose.Schema({
+  alumniId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+  isOpen: { type: Boolean, default: false },
+  weeklyLimit: { type: Number, min: 1, max: 20, default: 3 },
+  topics: [{ type: String, trim: true, maxlength: 50 }],
+}, { timestamps: true });
+
+const MentorshipRequestSchema = new mongoose.Schema({
+  alumniId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  topic: { type: String, required: true, trim: true, maxlength: 120 },
+  message: { type: String, trim: true, maxlength: 500 },
+  weekStart: { type: Date, required: true },
+  conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true },
+  status: { type: String, enum: ['requested', 'completed', 'declined'], default: 'requested' },
+}, { timestamps: true });
+
+MentorshipRequestSchema.index({ alumniId: 1, studentId: 1, weekStart: 1 }, { unique: true });
+MentorshipRequestSchema.index({ alumniId: 1, weekStart: 1, status: 1 });
+
+const OpportunityApplicationSchema = new mongoose.Schema({
+  postId: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', required: true },
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  alumniId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true },
+  status: { type: String, enum: ['sent', 'referred'], default: 'sent' },
+}, { timestamps: true });
+
+OpportunityApplicationSchema.index({ postId: 1, studentId: 1 }, { unique: true });
+OpportunityApplicationSchema.index({ alumniId: 1, status: 1, createdAt: -1 });
+
+const EndorsementRequestSchema = new mongoose.Schema({
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  mentorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  mentorRole: { type: String, enum: ['faculty', 'alumni'], required: true },
+  postId: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', default: null },
+  category: {
+    type: String,
+    enum: ['event', 'competition', 'research', 'certification', 'other'],
+    default: 'event',
+  },
+  title: { type: String, required: true, trim: true, maxlength: 140 },
+  description: { type: String, required: true, trim: true, maxlength: 1500 },
+  status: {
+    type: String,
+    enum: ['pending', 'in_review', 'endorsed', 'declined'],
+    default: 'pending',
+    index: true,
+  },
+  conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', default: null },
+  guidanceNote: { type: String, trim: true, maxlength: 1000 },
+  endorsedAt: { type: Date },
+  feedbackSignals: [{ type: String, trim: true, maxlength: 40 }],
+  feedbackNote: { type: String, trim: true, maxlength: 400 },
+  feedbackSubmittedAt: { type: Date },
+}, { timestamps: true });
+
+EndorsementRequestSchema.index({ mentorId: 1, status: 1, createdAt: -1 });
+EndorsementRequestSchema.index({ studentId: 1, createdAt: -1 });
+
 // Force clean models to prevent conflicts
 if (mongoose.models.User) delete mongoose.models.User;
 if (mongoose.models.Post) delete mongoose.models.Post;
@@ -207,6 +347,16 @@ if (mongoose.models.Message) delete mongoose.models.Message;
 if (mongoose.models.Notification) delete mongoose.models.Notification;
 if (mongoose.models.Birthday) delete mongoose.models.Birthday;
 if (mongoose.models.Story) delete mongoose.models.Story;
+if (mongoose.models.AidRequest) delete mongoose.models.AidRequest;
+if (mongoose.models.AidPledge) delete mongoose.models.AidPledge;
+if (mongoose.models.FacultyOpening) delete mongoose.models.FacultyOpening;
+if (mongoose.models.OpeningInterest) delete mongoose.models.OpeningInterest;
+if (mongoose.models.EventRSVP) delete mongoose.models.EventRSVP;
+if (mongoose.models.SkillEndorsement) delete mongoose.models.SkillEndorsement;
+if (mongoose.models.AlumniAvailability) delete mongoose.models.AlumniAvailability;
+if (mongoose.models.MentorshipRequest) delete mongoose.models.MentorshipRequest;
+if (mongoose.models.OpportunityApplication) delete mongoose.models.OpportunityApplication;
+if (mongoose.models.EndorsementRequest) delete mongoose.models.EndorsementRequest;
 
 export const User = mongoose.model('User', UserSchema);
 export const Post = mongoose.model('Post', PostSchema);
@@ -216,3 +366,13 @@ export const Message = mongoose.model('Message', MessageSchema);
 export const Notification = mongoose.model('Notification', NotificationSchema);
 export const Birthday = mongoose.model('Birthday', BirthdaySchema);
 export const Story = mongoose.model('Story', StorySchema);
+export const AidRequest = mongoose.model('AidRequest', AidRequestSchema);
+export const AidPledge = mongoose.model('AidPledge', AidPledgeSchema);
+export const FacultyOpening = mongoose.model('FacultyOpening', FacultyOpeningSchema);
+export const OpeningInterest = mongoose.model('OpeningInterest', OpeningInterestSchema);
+export const EventRSVP = mongoose.model('EventRSVP', EventRSVPSchema);
+export const SkillEndorsement = mongoose.model('SkillEndorsement', SkillEndorsementSchema);
+export const AlumniAvailability = mongoose.model('AlumniAvailability', AlumniAvailabilitySchema);
+export const MentorshipRequest = mongoose.model('MentorshipRequest', MentorshipRequestSchema);
+export const OpportunityApplication = mongoose.model('OpportunityApplication', OpportunityApplicationSchema);
+export const EndorsementRequest = mongoose.model('EndorsementRequest', EndorsementRequestSchema);

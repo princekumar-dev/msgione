@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Users, Rocket, Send } from 'lucide-react';
+import { Home, Users, Rocket, Send, FlaskConical, Handshake } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 
-const navItems = [
+const studentNavItems = [
   { path: '/dashboard', label: 'Home', icon: Home },
   { path: '/connections', label: 'Community', icon: Users, badgeKey: 'pendingRequests' },
   { path: '/launchpad', label: 'Launchpad', icon: Rocket },
@@ -58,6 +58,24 @@ export default function BottomNav({ user }) {
     .slice(0, 2)
     .toUpperCase();
 
+  const navItems = user?.role === 'faculty'
+    ? [
+      { path: '/dashboard', label: 'Overview', icon: Home },
+      { path: '/connections', label: 'Community', icon: Users, badgeKey: 'pendingRequests' },
+      { path: '/launchpad', to: '/launchpad?workspace=faculty', label: 'Faculty Hub', icon: FlaskConical },
+      { path: '/messages', label: 'Chats', icon: Send, badgeKey: 'unreadMessages' },
+      { path: '/profile/self', label: 'Profile', isProfile: true },
+    ]
+    : user?.role === 'alumni'
+      ? [
+        { path: '/dashboard', label: 'Overview', icon: Home },
+        { path: '/connections', label: 'Community', icon: Users, badgeKey: 'pendingRequests' },
+        { path: '/launchpad', to: '/launchpad?workspace=alumni', label: 'Mentor', icon: Handshake },
+        { path: '/messages', label: 'Chats', icon: Send, badgeKey: 'unreadMessages' },
+        { path: '/profile/self', label: 'Profile', isProfile: true },
+      ]
+      : studentNavItems;
+
   const getIsActive = (item) =>
     item.path === '/dashboard'
       ? location.pathname === '/dashboard' || location.pathname === '/'
@@ -96,7 +114,7 @@ export default function BottomNav({ user }) {
             return (
               <Link
                 key={item.path}
-                to={item.path}
+                to={item.to || item.path}
                 className="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1"
                 aria-label="Profile"
               >
@@ -130,7 +148,7 @@ export default function BottomNav({ user }) {
           return (
             <Link
               key={item.path}
-              to={item.path}
+              to={item.to || item.path}
               className="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1"
               aria-label={item.label}
             >

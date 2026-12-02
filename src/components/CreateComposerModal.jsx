@@ -320,9 +320,11 @@ export default function CreateComposerModal({
                   <span className="text-[11px] font-bold text-slate-400 mr-1">Tag:</span>
                   {[
                     { id: 'update', label: 'Update' },
-                    { id: 'event', label: '📅 Event' },
                     ...(currentUser?.role !== 'student'
-                      ? [{ id: 'opportunity', label: '💼 Opportunity' }]
+                      ? [
+                          { id: 'event', label: '📅 Event' },
+                          { id: 'opportunity', label: '💼 Opportunity' },
+                        ]
                       : []),
                     { id: 'achievement', label: '🏆 Achievement' },
                   ].map((c) => (

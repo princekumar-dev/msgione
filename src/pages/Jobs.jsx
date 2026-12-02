@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Rocket,
   Briefcase,
@@ -8,20 +9,21 @@ import {
   Award,
   Plus,
   Search,
-  Sparkles,
+  LayoutGrid,
   ShieldCheck,
   ArrowRight,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
 import PostCard from '../components/PostCard.jsx';
-import CreateComposerModal from '../components/CreateComposerModal.jsx';
+import StaffOpportunityModal from '../components/StaffOpportunityModal.jsx';
+import CampusWorkspaces from '../components/CampusWorkspaces.jsx';
 import { PostsOnlySkeleton } from '../components/MsgiLoader.jsx';
 
 const COMPETITION_REGEX = /\b(hackathon|competition|contest|challenge|coding|olympiad|ideathon|datathon|ctf|prize)\b/i;
 
 const LAUNCHPAD_TABS = [
-  { id: 'all', label: 'All', icon: Sparkles },
+  { id: 'all', label: 'All', icon: LayoutGrid },
   { id: 'opportunity', label: 'Jobs & Internships', icon: Briefcase },
   { id: 'event', label: 'Events & Seminars', icon: Calendar },
   { id: 'competition', label: 'Competitions', icon: Trophy },
@@ -49,20 +51,37 @@ const PROVIDER_ROLES = ['faculty', 'alumni', 'admin'];
 function isLaunchpadPost(post) {
   if (!post) return false;
   const role = post.authorId?.role || post.authorRole;
-  // Opportunities are strictly provided by Faculty, Alumni, or Admin
-  if (post.category === 'opportunity') return PROVIDER_ROLES.includes(role);
-  if (post.category === 'event') return true;
+  // Events, competitions, and opportunities on Launchpad are strictly provided by Faculty, Alumni, or Admin
+  if (!PROVIDER_ROLES.includes(role)) return false;
+  if (post.category === 'opportunity' || post.category === 'event') return true;
   if (COMPETITION_REGEX.test(post.content || '')) return true;
   return false;
 }
 
 export default function Jobs({ user }) {
+  const location = useLocation();
   const canPostOpportunity = PROVIDER_ROLES.includes(user?.role);
+  const launchpadTitle = user?.role === 'faculty'
+    ? 'Build your next research team.'
+    : user?.role === 'alumni'
+      ? 'Give back. Mentor. Connect.'
+      : 'Make your next move.';
+  const launchpadDescription = user?.role === 'faculty'
+    ? 'Create lab and capstone openings, verify student requests, and manage your campus events.'
+    : user?.role === 'alumni'
+      ? 'Support verified student goals, host office hours, and connect your campus network.'
+      : 'Explore verified support, research projects, events, and career opportunities.';
+  const launchpadTone = user?.role === 'faculty'
+    ? 'from-[#EAF5F2] via-white to-[#EFF4FA]'
+    : user?.role === 'alumni'
+      ? 'from-[#FFF1E9] via-white to-[#FAF8F2]'
+      : 'from-[#F1F8F6] via-white to-[#FAF8F2]';
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [workspaceRefreshKey, setWorkspaceRefreshKey] = useState(0);
   const [composerState, setComposerState] = useState({
     open: false,
     category: 'opportunity',
@@ -136,17 +155,17 @@ export default function Jobs({ user }) {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <GlassPanel padding="p-0 overflow-hidden">
-        <div className="bg-gradient-to-br from-[#F1F8F6] via-white to-[#FAF8F2] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 px-5 py-6 sm:px-7 sm:py-7">
+        <div className={`bg-gradient-to-br ${launchpadTone} dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 px-5 py-6 sm:px-7 sm:py-7`}>
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#CFE2DE] bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#2D6D76] dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]">
-                <ShieldCheck className="h-3.5 w-3.5" /> MSEC campus opportunities
+                <ShieldCheck className="h-3.5 w-3.5" /> {user?.role === 'faculty' ? 'Faculty workspace' : user?.role === 'alumni' ? 'Alumni network' : 'MSEC student Launchpad'}
               </div>
               <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#26363A] dark:text-white sm:text-3xl">
-                Make your next move.
+                {launchpadTitle}
               </h1>
               <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
-                Explore roles, events, and competitions shared by your campus community.
+                {launchpadDescription}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <button
@@ -243,38 +262,66 @@ export default function Jobs({ user }) {
           </div>
         </div>
 
-        <div className="space-y-4 border-t border-[#E5EAE7] bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <div className="space-y-3.5 border-t border-[#E5EAE7] bg-white/95 backdrop-blur-sm p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+          <label className="relative block group">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#387E89] transition-transform duration-200 group-focus-within:scale-110" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search Launchpad"
-              placeholder="Search roles, events, skills, or people"
-              className="w-full rounded-xl border border-[#E5EAE7] bg-[#F7F8F5] py-3 pl-10 pr-4 text-sm text-[#26363A] transition-colors placeholder:text-slate-400 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
+              placeholder="Search jobs, research labs, events, competitions, skills, or mentors..."
+              className="w-full rounded-2xl border border-[#DCE6E3] bg-[#F7F8F5]/80 py-3 pl-11 pr-20 text-sm text-[#26363A] shadow-[inset_0_1px_2px_rgba(38,54,58,0.03)] transition-all placeholder:text-slate-400 hover:border-[#387E89]/40 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
             />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg bg-[#EBF5F3] px-2 py-1 text-[10px] font-bold text-[#2D6D76] hover:bg-[#DCECE9] transition-colors"
+              >
+                Clear
+              </button>
+            ) : (
+              <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center rounded-lg border border-[#E5EAE7] bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-900">
+                {posts.length} live
+              </span>
+            )}
           </label>
 
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5 sm:grid sm:grid-cols-3 lg:grid-cols-6 sm:overflow-visible sm:py-0 sm:gap-2.5">
             {LAUNCHPAD_TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
+              const iconTone = isActive
+                ? 'text-white'
+                : tab.id === 'competition'
+                ? 'text-[#D69228]'
+                : tab.id === 'event'
+                ? 'text-[#3898C7]'
+                : tab.id === 'alumni'
+                ? 'text-[#D67352]'
+                : 'text-[#387E89]';
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   aria-pressed={isActive}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  className={`inline-flex shrink-0 sm:w-full items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold transition-all duration-200 whitespace-nowrap ${
                     isActive
-                      ? 'border-[#387E89] bg-[#387E89] text-white shadow-sm'
-                      : 'border-[#E5EAE7] bg-white text-[#26363A] hover:border-[#9ABBB6] hover:bg-[#F7F8F5] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                      ? 'border-transparent bg-gradient-to-r from-[#387E89] to-[#2D6D76] text-white shadow-[0_4px_14px_rgba(56,126,137,0.22)]'
+                      : 'border-[#E5EAE7] bg-[#F7F8F5]/75 text-[#26363A] hover:border-[#B8D3CE] hover:bg-white hover:shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className={`h-3.5 w-3.5 ${iconTone}`} />
                   <span>{tab.label}</span>
-                  <span className={`text-[10px] ${isActive ? 'text-white/75' : 'text-slate-400'}`}>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums ${
+                      isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white text-[#2D6D76] border border-[#E5EAE7] dark:bg-slate-900 dark:border-slate-700 dark:text-[#8DD7CF]'
+                    }`}
+                  >
                     {counts[tab.id] ?? 0}
                   </span>
                 </button>
@@ -284,21 +331,25 @@ export default function Jobs({ user }) {
         </div>
       </GlassPanel>
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <section className="min-w-0 space-y-4" aria-labelledby="launchpad-list-heading">
-          <div className="flex items-end justify-between gap-3 px-1">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#387E89]">Explore</p>
-              <h2 id="launchpad-list-heading" className="mt-1 text-lg font-bold text-[#26363A] dark:text-white">
-                {LAUNCHPAD_TABS.find((tab) => tab.id === activeTab)?.label || 'Campus Launchpad'}
-              </h2>
-            </div>
-            {!loading && (
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {filteredPosts.length} {filteredPosts.length === 1 ? 'result' : 'results'}
-              </span>
-            )}
+      <CampusWorkspaces user={user} embedded refreshKey={workspaceRefreshKey} />
+
+      <div className="space-y-3">
+        <div className="flex items-end justify-between gap-3 px-1">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#387E89]">Explore</p>
+            <h2 id="launchpad-list-heading" className="mt-0.5 text-lg font-bold text-[#26363A] dark:text-white">
+              {LAUNCHPAD_TABS.find((tab) => tab.id === activeTab)?.label || 'Campus Launchpad'}
+            </h2>
           </div>
+          {!loading && (
+            <span className="inline-flex items-center rounded-full border border-[#E5EAE7] bg-white px-2.5 py-1 text-xs font-bold text-[#2D6D76] tabular-nums shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]">
+              {filteredPosts.length} {filteredPosts.length === 1 ? 'result' : 'results'}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="min-w-0 space-y-4" aria-labelledby="launchpad-list-heading">
 
           {loading ? (
             <PostsOnlySkeleton count={3} />
@@ -423,17 +474,25 @@ export default function Jobs({ user }) {
             </div>
           </GlassPanel>
         </aside>
+        </div>
       </div>
 
       {canPostOpportunity && (
-        <CreateComposerModal
+        <StaffOpportunityModal
           isOpen={composerState.open}
           onClose={() => setComposerState((s) => ({ ...s, open: false }))}
-          currentUser={user}
-          initialMode="post"
-          initialCategory={composerState.category}
-          initialContent={composerState.content}
-          onPostCreated={(newPost) => {
+          user={user}
+          initialType={
+            composerState.category === 'event'
+              ? composerState.content?.includes('Competition')
+                ? 'competition'
+                : 'event'
+              : user?.role === 'faculty'
+              ? 'research-lab'
+              : 'opportunity'
+          }
+          onPublished={(newPost) => {
+            setWorkspaceRefreshKey((k) => k + 1);
             if (isLaunchpadPost(newPost)) {
               setPosts((prev) => [newPost, ...prev]);
             }

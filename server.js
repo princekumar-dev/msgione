@@ -129,6 +129,7 @@ import messagesHandler from './api/messages.js';
 import notificationsHandler from './api/notifications.js';
 import birthdayHandler from './api/birthday.js';
 import storiesHandler from './api/stories.js';
+import campusHandler from './api/campus.js';
 
 app.get('/api/debug', (req, res) => {
   res.json({ message: 'msgione Server is running!', timestamp: new Date().toISOString(), version: '1.0.0' });
@@ -147,6 +148,7 @@ app.use('/api/messages', messagesHandler);
 app.use('/api/notifications', notificationsHandler);
 app.use('/api/birthday', birthdayHandler);
 app.use('/api/stories', storiesHandler);
+app.use('/api/campus', campusHandler);
 
 // Connect to MongoDB and start server
 connectToDatabase()

@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Bell, Plus, ChevronDown, Home, Users, MessageSquare, Rocket, Search } from 'lucide-react';
+import { Bell, Plus, ChevronDown, Home, Users, MessageSquare, Rocket, Search, FlaskConical, Handshake } from 'lucide-react';
 import BrandIdentity from './BrandIdentity.jsx';
 import AccountSettingsPopover from './AccountSettingsPopover.jsx';
 import NotificationsPopover from './NotificationsPopover.jsx';
@@ -79,7 +79,10 @@ export default function Header({ user, onLogout }) {
   const handleSearch = (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    navigate(`/connections?q=${encodeURIComponent(searchQuery.trim())}`);
+    const params = new URLSearchParams({ q: searchQuery.trim() });
+    if (currentUser?.role === 'faculty') params.set('role', 'student');
+    if (currentUser?.role === 'alumni') params.set('role', 'alumni');
+    navigate(`/connections?${params.toString()}`);
   };
 
   const handleMobileCompose = () => {
@@ -91,8 +94,29 @@ export default function Header({ user, onLogout }) {
   };
 
   const currentUser = auth || user;
-  const roleLabel = getRoleLabel(currentUser?.role || 'student');
+  const role = currentUser?.role || 'student';
+  const roleLabel = getRoleLabel(role);
   const initials = (currentUser?.name || currentUser?.email || 'U').split(' ').map(n => n[0]).join('').toUpperCase() || 'U';
+  const primaryNavItems = role === 'faculty'
+    ? [
+      { id: 'home', label: 'Overview', to: '/dashboard', icon: Home },
+      { id: 'community', label: 'Community', to: '/connections', icon: Users },
+      { id: 'launchpad', label: 'Faculty Hub', to: '/launchpad?workspace=faculty', icon: FlaskConical },
+      { id: 'chats', label: 'Chats', to: '/messages', icon: MessageSquare },
+    ]
+    : role === 'alumni'
+      ? [
+        { id: 'home', label: 'Overview', to: '/dashboard', icon: Home },
+        { id: 'community', label: 'Community', to: '/connections', icon: Users },
+        { id: 'launchpad', label: 'Give & Mentor', to: '/launchpad?workspace=alumni', icon: Handshake },
+        { id: 'chats', label: 'Chats', to: '/messages', icon: MessageSquare },
+      ]
+      : [
+        { id: 'home', label: 'Home', to: '/dashboard', icon: Home },
+        { id: 'community', label: 'Community', to: '/connections', icon: Users },
+        { id: 'launchpad', label: 'Launchpad', to: '/launchpad', icon: Rocket },
+        { id: 'chats', label: 'Chats', to: '/messages', icon: MessageSquare },
+      ];
 
   const isHomeActive = location.pathname === '/dashboard' || location.pathname === '/feed' || location.pathname === '/';
   const isCommunityActive = location.pathname === '/connections';
@@ -164,34 +188,26 @@ export default function Header({ user, onLogout }) {
                 }}
                 className="pointer-events-none absolute top-1 bottom-1 rounded-xl bg-[#387E89] shadow-sm transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               />
-              <Link
-                ref={(el) => { navItemRefs.current.home = el; }}
-                to="/dashboard"
-                className={navLinkClass(isHomeActive)}
-              >
-                <Home className="h-3.5 w-3.5" /> Home
-              </Link>
-              <Link
-                ref={(el) => { navItemRefs.current.community = el; }}
-                to="/connections"
-                className={navLinkClass(isCommunityActive)}
-              >
-                <Users className="h-3.5 w-3.5" /> Community
-              </Link>
-              <Link
-                ref={(el) => { navItemRefs.current.launchpad = el; }}
-                to="/launchpad"
-                className={navLinkClass(isLaunchpadActive)}
-              >
-                <Rocket className="h-3.5 w-3.5" /> Launchpad
-              </Link>
-              <Link
-                ref={(el) => { navItemRefs.current.chats = el; }}
-                to="/messages"
-                className={navLinkClass(isChatsActive)}
-              >
-                <MessageSquare className="h-3.5 w-3.5" /> Chats
-              </Link>
+              {primaryNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = item.id === 'home'
+                  ? isHomeActive
+                  : item.id === 'community'
+                    ? isCommunityActive
+                    : item.id === 'launchpad'
+                      ? isLaunchpadActive
+                      : isChatsActive;
+                return (
+                  <Link
+                    key={item.id}
+                    ref={(el) => { navItemRefs.current[item.id] = el; }}
+                    to={item.to}
+                    className={navLinkClass(active)}
+                  >
+                    <Icon className="h-3.5 w-3.5" /> {item.label}
+                  </Link>
+                );
+              })}
             </nav>
           )}
         </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Users,
   Plus,
@@ -13,6 +13,11 @@ import {
   Award,
   Calendar,
   Clock,
+  Handshake,
+  HeartHandshake,
+  ArrowRight,
+  Cake,
+  TrendingUp,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
@@ -34,6 +39,7 @@ const FEED_TABS = [
 ];
 
 export default function Dashboard({ user }) {
+  const navigate = useNavigate();
   const [profile, setProfile] = useState(user);
   const [posts, setPosts] = useState([]);
   const [suggestedUsers, setSuggestedUsers] = useState([]);
@@ -44,6 +50,8 @@ export default function Dashboard({ user }) {
   const [composerConfig, setComposerConfig] = useState({ mode: 'post', category: 'update', content: '' });
   const [sentRequests, setSentRequests] = useState({});
   const [activeTab, setActiveTab] = useState('all');
+  const [topicFilter, setTopicFilter] = useState('');
+  const [birthdays, setBirthdays] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedLoading, startFeedLoading, finishFeedLoading] = useMinimumLoaderTime(false);
   const [now, setNow] = useState(() => new Date());
@@ -84,10 +92,14 @@ export default function Dashboard({ user }) {
     let mounted = true;
     const init = async () => {
       try {
-        const [uRes, sRes, stRes] = await Promise.allSettled([
+        const searchParams = new URLSearchParams({ limit: '6' });
+        if (user?.role === 'faculty') searchParams.set('role', 'student');
+        if (user?.role === 'alumni') searchParams.set('role', 'alumni');
+        const [uRes, sRes, stRes, bRes] = await Promise.allSettled([
           apiClient.get('/api/users/me'),
-          apiClient.get('/api/users/search?limit=6'),
+          apiClient.get(`/api/users/search?${searchParams.toString()}`),
           apiClient.get('/api/stories', { cache: false }),
+          apiClient.get('/api/users/birthdays'),
         ]);
         if (!mounted) return;
         if (uRes.status === 'fulfilled' && uRes.value?.user) setProfile(uRes.value.user);
@@ -98,6 +110,9 @@ export default function Dashboard({ user }) {
         if (stRes.status === 'fulfilled' && stRes.value?.success) {
           setStories(stRes.value.stories || []);
         }
+        if (bRes.status === 'fulfilled' && bRes.value?.success) {
+          setBirthdays(bRes.value.birthdays || []);
+        }
       } finally {
         if (mounted) setLoading(false);
       }
@@ -106,7 +121,7 @@ export default function Dashboard({ user }) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [user?.role]);
 
   useEffect(() => {
     loadFeed(activeTab);
@@ -150,23 +165,35 @@ export default function Dashboard({ user }) {
 
   const roleTheme = getRoleTheme(userRole);
   const roleBannerClass = roleTheme.banner;
+  const roleSummary = userRole === 'faculty'
+    ? 'Guide student talent, verify requests, and build your next research team.'
+    : userRole === 'alumni'
+      ? 'Support students, share experience, and reconnect with your alumni community.'
+      : 'Find opportunities, build your network, and make progress on campus.';
+  const spotlightTitle = userRole === 'faculty'
+    ? 'Students to mentor'
+    : userRole === 'alumni'
+      ? 'Alumni city chapter'
+      : 'Campus Spotlight';
+  const spotlightPath = userRole === 'faculty'
+    ? '/connections?role=student'
+    : userRole === 'alumni'
+      ? `/connections?role=alumni${currentUser?.location?.city ? `&city=${encodeURIComponent(currentUser.location.city)}` : ''}`
+      : '/connections';
 
   const roleActions =
     userRole === 'faculty'
       ? [
         {
-          label: 'Post Research / Lab Opening',
+          label: 'Manage research & capstone openings',
+          description: 'Publish lab or capstone roles, review interested students, and verify student aid requests.',
           icon: FlaskConical,
           color: 'text-violet-600',
-          onClick: () =>
-            openComposer(
-              'post',
-              'opportunity',
-              '🔬 Research / Lab Opening:\nLooking for motivated students to join our project on...'
-            ),
+          onClick: () => navigate('/launchpad?workspace=faculty'),
         },
         {
-          label: 'Announce Dept Seminar / Event',
+          label: 'Host events & track RSVPs',
+          description: 'Post a seminar or event and see the expected attendee count from student RSVPs.',
           icon: Megaphone,
           color: 'text-sky-600',
           onClick: () =>
@@ -177,21 +204,32 @@ export default function Dashboard({ user }) {
             ),
         },
         {
-          label: 'Celebrate Student Achievement',
-          icon: Award,
+          label: 'Endorse student skills',
+          description: 'Find students in your department and endorse skills shown on their profiles.',
+          icon: Users,
           color: 'text-emerald-600',
-          onClick: () =>
-            openComposer(
-              'post',
-              'achievement',
-              '🏆 Proud to recognize our students for...'
-            ),
+          onClick: () => navigate('/connections?role=student'),
         },
       ]
       : userRole === 'alumni'
         ? [
           {
-            label: 'Post Job / Internship Referral',
+            label: 'Sponsor verified student goals',
+            description: 'Offer a pledge, fee payment, or voucher; coordinate directly with the student and faculty in chat.',
+            icon: HeartHandshake,
+            color: 'text-rose-600',
+            onClick: () => navigate('/launchpad?workspace=alumni'),
+          },
+          {
+            label: 'Host mentorship office hours',
+            description: 'Set weekly availability and a slot limit, then respond to student mentoring requests.',
+            icon: Handshake,
+            color: 'text-violet-600',
+            onClick: () => navigate('/launchpad?workspace=alumni'),
+          },
+          {
+            label: 'Share a job or internship referral',
+            description: 'Students can apply with a profile summary that arrives in your Chats for follow-up.',
             icon: Briefcase,
             color: 'text-amber-600',
             onClick: () =>
@@ -202,63 +240,45 @@ export default function Dashboard({ user }) {
               ),
           },
           {
-            label: 'Host Mentorship / Mock Session',
-            icon: Calendar,
+            label: 'Explore your alumni city chapter',
+            icon: Handshake,
             color: 'text-sky-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'event',
-                '🗓️ Alumni Mentorship Session:\nHosting a 1:1 / group session on career prep & interviews this weekend!'
-              ),
-          },
-          {
-            label: 'Share Career Milestone',
-            icon: Award,
-            color: 'text-emerald-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'achievement',
-                '🚀 Excited to share an update from my journey since MSEC...'
-              ),
+            onClick: () => navigate(`/connections?role=alumni${currentUser?.location?.city ? `&city=${encodeURIComponent(currentUser.location.city)}` : ''}`),
           },
         ]
         : [
           {
-            label: 'Share Project / Achievement',
+            label: 'Request student aid',
+            description: 'Submit a structured request for competition, certification, hardware, or cloud costs.',
+            icon: HeartHandshake,
+            color: 'text-rose-600',
+            onClick: () => navigate('/launchpad?workspace=student'),
+          },
+          {
+            label: 'Find projects & alumni mentors',
+            description: 'Browse faculty openings, express interest, and request a limited alumni office-hour slot.',
+            icon: FlaskConical,
+            color: 'text-violet-600',
+            onClick: () => navigate('/launchpad?workspace=student'),
+          },
+          {
+            label: 'Apply & RSVP on Launchpad',
+            description: 'Apply to alumni opportunities with your profile summary and RSVP to campus events.',
             icon: Award,
             color: 'text-emerald-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'achievement',
-                '🏆 Built / achieved something new! Here is what we worked on:'
-              ),
-          },
-          {
-            label: 'Post Club / Campus Event',
-            icon: Calendar,
-            color: 'text-sky-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'event',
-                '📅 Campus Club / Event Update:\nWhen & Where: '
-              ),
-          },
-          {
-            label: 'Ask Alumni / Faculty Advice',
-            icon: Briefcase,
-            color: 'text-amber-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'update',
-                '💡 Looking for guidance from MSEC faculty or alumni on...'
-              ),
+            onClick: () => navigate('/launchpad'),
           },
         ];
+  const roleToolsHeading = userRole === 'faculty'
+    ? 'Tools for teaching & research'
+    : userRole === 'alumni'
+      ? 'Ways to give back'
+      : 'Your student opportunities';
+  const roleToolsDescription = userRole === 'faculty'
+    ? 'Recruit, support, and recognize students with faculty-only workflows.'
+    : userRole === 'alumni'
+      ? 'Sponsor verified requests, mentor with clear boundaries, and share opportunities.'
+      : 'Get verified support, find projects and mentors, and take part in campus events.';
   const myStories = stories.filter((s) => {
     const aId = typeof s.authorId === 'object' && s.authorId !== null ? s.authorId._id : s.authorId;
     return currentUserId && aId && String(aId) === String(currentUserId);
@@ -291,10 +311,16 @@ export default function Dashboard({ user }) {
   const dateLabel = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const timeLabel = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
+  const heroTone = userRole === 'faculty'
+    ? 'from-[#EAF5F2] via-white to-[#EFF4FA]'
+    : userRole === 'alumni'
+      ? 'from-[#FFF1E9] via-white to-[#FAF8F2]'
+      : 'from-[#F1F8F6] via-white to-[#FAF8F2]';
+
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* MSGI ONE Campus Welcome */}
-      <section className="hidden md:block rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <section className={`hidden md:block rounded-3xl bg-gradient-to-br ${heroTone} dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 border border-[#E5EAE7] dark:border-slate-800 shadow-sm p-5 sm:p-6`}>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <Link to="/profile/self" className="flex-shrink-0">
@@ -305,7 +331,7 @@ export default function Dashboard({ user }) {
                   className="w-14 h-14 rounded-2xl object-cover border border-[#E5EAE7] shadow-sm"
                 />
               ) : (
-                <div className="w-14 h-14 rounded-2xl bg-[#387E89] text-white font-black text-base flex items-center justify-center shadow-sm">
+                <div className={`w-14 h-14 rounded-2xl ${roleBannerClass} text-white font-black text-base flex items-center justify-center shadow-sm`}>
                   {initials}
                 </div>
               )}
@@ -313,7 +339,7 @@ export default function Dashboard({ user }) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#387E89]">
-                  Your campus, connected
+                  {roleTheme.portalName} · MSEC
                 </p>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getRoleColor(currentUser?.role)}`}>
                   {getRoleLabel(currentUser?.role || 'student')}
@@ -327,6 +353,7 @@ export default function Dashboard({ user }) {
                   {[currentUser.department, currentUser.batch].filter(Boolean).join(' · ')}
                 </p>
               )}
+              <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">{roleSummary}</p>
             </div>
           </div>
           <div className="relative overflow-hidden inline-flex items-center gap-3 rounded-2xl backdrop-blur-xl bg-white/65 dark:bg-slate-800/60 border border-white/90 dark:border-slate-700/70 shadow-[0_8px_28px_rgba(56,126,137,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] px-3.5 py-2.5 flex-shrink-0">
@@ -363,26 +390,28 @@ export default function Dashboard({ user }) {
               <Plus className="h-4 w-4" />
             </span>
             <span className="min-w-0">
-              <span className="block text-xs font-bold text-[#26363A] dark:text-white">Share with your campus</span>
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">Post an update, opportunity, or milestone</span>
+              <span className="block text-xs font-bold text-[#26363A] dark:text-white">{userRole === 'faculty' ? 'Share with your campus & network' : userRole === 'alumni' ? 'Give back to your campus' : 'Share with your campus'}</span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">{userRole === 'faculty' ? 'Post an event, update, or recognize student work across campus' : userRole === 'alumni' ? 'Share an opportunity or campus milestone' : 'Post an update, opportunity, or milestone'}</span>
             </span>
           </button>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openComposer('post', 'event')}
-              className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
-            >
-              <Calendar className="h-3.5 w-3.5 text-sky-600" /> Event
-            </button>
             {['faculty', 'alumni', 'admin'].includes(currentUser?.role) && (
-              <button
-                type="button"
-                onClick={() => openComposer('post', 'opportunity')}
-                className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
-              >
-                <Briefcase className="h-3.5 w-3.5 text-amber-600" /> Opportunity
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => openComposer('post', 'event')}
+                  className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-sky-600" /> Event
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openComposer('post', 'opportunity')}
+                  className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
+                >
+                  <Briefcase className="h-3.5 w-3.5 text-amber-600" /> Opportunity
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -392,6 +421,23 @@ export default function Dashboard({ user }) {
               <Plus className="h-3.5 w-3.5" /> Share a 24h pulse
             </button>
           </div>
+        </div>
+      </section>
+
+      <section className="md:hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2D6D76] via-[#3B8D92] to-[#E08A6C] px-4 py-3 text-white shadow-sm">
+        <span className="pointer-events-none absolute -right-6 -top-8 w-24 h-24 rounded-full bg-white/15 blur-xl" />
+        <div className="relative flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/80">
+              {roleTheme.portalName} · MSEC
+            </p>
+            <h1 className="mt-0.5 text-base font-black tracking-tight truncate">
+              {greeting}, {currentUser?.name || 'Campus Member'}
+            </h1>
+          </div>
+          <span className="flex-shrink-0 rounded-xl bg-white/18 backdrop-blur-sm border border-white/25 px-2.5 py-1 text-[11px] font-bold tabular-nums">
+            {timeLabel}
+          </span>
         </div>
       </section>
 
@@ -527,71 +573,67 @@ export default function Dashboard({ user }) {
           </div>
 
           {/* Updates Stream */}
+          {topicFilter && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#CFE2DE] bg-[#F1F8F6] px-3.5 py-2 text-xs">
+              <span className="font-semibold text-[#26363A]">
+                Filtering feed by topic: <span className="font-bold text-[#2F6A73]">{topicFilter}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setTopicFilter('')}
+                className="font-bold text-[#387E89] hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          )}
           {feedLoading ? (
             <MsgiLoader label="Preparing your campus feed" size="md" fullHeight />
-          ) : posts.length === 0 ? (
+          ) : (() => {
+            const visiblePosts = topicFilter
+              ? posts.filter((p) => (p.content || '').toLowerCase().includes(topicFilter.toLowerCase()))
+              : posts;
+            return visiblePosts.length === 0 ? (
             <GlassPanel padding="p-10 text-center">
               <div className="w-14 h-14 rounded-2xl royal-gradient text-amber-300 flex items-center justify-center mx-auto mb-3 shadow-md">
                 <Newspaper className="h-6 w-6" />
               </div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white mb-1">No campus updates yet</h3>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white mb-1">
+                {topicFilter ? `No updates matching "${topicFilter}"` : 'No campus updates yet'}
+              </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Share a photo, video, or campus update to kick off the conversation!
+                {topicFilter
+                  ? 'Clear the topic filter or share a new post on this topic.'
+                  : 'Share a photo, video, or campus update to kick off the conversation!'}
               </p>
               <button
                 type="button"
-                onClick={() => openComposer('post')}
+                onClick={() => (topicFilter ? setTopicFilter('') : openComposer('post'))}
                 className="btn-royal text-white px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5"
               >
-                <Plus className="h-4 w-4" /> Share First Update
+                <Plus className="h-4 w-4" /> {topicFilter ? 'Show All Updates' : 'Share First Update'}
               </button>
             </GlassPanel>
           ) : (
             <div className="space-y-4">
-              {posts.map((post) => (
+              {visiblePosts.map((post) => (
                 <PostCard key={post._id} post={post} currentUser={currentUser} />
               ))}
             </div>
-          )}
+          );
+          })()}
         </main>
 
         {/* Right Campus Rail (Desktop) */}
         <aside className="hidden lg:block lg:col-span-4 space-y-4 sticky top-24">
-          {/* Role Action Hub */}
-          <GlassPanel padding="p-4">
-            <p className="px-1 pb-2.5 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {userRole === 'faculty'
-                ? 'Faculty Contribution Hub'
-                : userRole === 'alumni'
-                  ? 'Alumni Giveback Hub'
-                  : 'Student Launchpad'}
-            </p>
-            <div className="space-y-1.5">
-              {roleActions.map((act) => {
-                const ActIcon = act.icon;
-                return (
-                  <button
-                    key={act.label}
-                    type="button"
-                    onClick={act.onClick}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 transition-colors"
-                  >
-                    <ActIcon className={`h-4 w-4 flex-shrink-0 ${act.color}`} />
-                    <span className="truncate">{act.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </GlassPanel>
-
           {/* Campus Spotlight (replaces LinkedIn "People You May Know") */}
-          <GlassPanel padding="p-4">
+          <GlassPanel padding="p-4" className="bg-gradient-to-br from-[#F1F8F6] via-white to-[#F4F7FB] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Compass className="h-4 w-4 text-[#b58b30]" /> Campus Spotlight
+                <Compass className="h-4 w-4 text-[#b58b30]" /> {spotlightTitle}
               </h3>
-              <Link to="/connections" className="text-[11px] font-bold text-[#0c2342] dark:text-amber-300 hover:underline">
-                Community Map →
+              <Link to={spotlightPath} className="text-[11px] font-bold text-[#0c2342] dark:text-amber-300 hover:underline">
+                {userRole === 'faculty' ? 'Find students →' : userRole === 'alumni' ? 'Explore alumni →' : 'Community Map →'}
               </Link>
             </div>
             {suggestedUsers.length === 0 ? (
@@ -641,6 +683,128 @@ export default function Dashboard({ user }) {
                           </>
                         )}
                       </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </GlassPanel>
+
+          {/* Trending Topics in Campus Feed (Dashboard-only live feed pulse) */}
+          {(() => {
+            const TOPIC_CANDIDATES = [
+              'AI', 'NLP', 'Machine Learning', 'LLM', 'Computer Vision',
+              'System Design', 'DSA', 'Hackathon', 'Conference', 'Paper',
+              'React', 'Python', 'Internship', 'Mentorship', 'Research',
+            ];
+            const counts = new Map();
+            posts.forEach((p) => {
+              const text = p.content || '';
+              const hashtags = text.match(/#[A-Za-z0-9_]+/g) || [];
+              hashtags.forEach((tag) => {
+                const clean = tag.slice(1);
+                if (clean.length >= 2) counts.set(clean, (counts.get(clean) || 0) + 1);
+              });
+              TOPIC_CANDIDATES.forEach((kw) => {
+                const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                if (new RegExp(`\\b${escaped}\\b`, 'i').test(text)) {
+                  counts.set(kw, (counts.get(kw) || 0) + 1);
+                }
+              });
+            });
+            const trending = Array.from(counts.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 8);
+
+            return (
+              <GlassPanel padding="p-4" className="bg-gradient-to-br from-[#F4F8FB] via-white to-[#F1F8F6] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="font-bold text-sm text-[#26363A] dark:text-white flex items-center gap-1.5">
+                    <TrendingUp className="h-4 w-4 text-[#387E89]" /> Trending on Campus Wall
+                  </h3>
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    {posts.length} posts
+                  </span>
+                </div>
+                {trending.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Use #hashtags or topic keywords in posts to surface trending campus discussions.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {trending.map(([topic, count]) => {
+                      const active = topicFilter.toLowerCase() === topic.toLowerCase();
+                      return (
+                        <button
+                          key={topic}
+                          type="button"
+                          onClick={() => setTopicFilter(active ? '' : topic)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold border transition-colors ${
+                            active
+                              ? 'bg-[#387E89] text-white border-[#387E89]'
+                              : 'bg-white dark:bg-slate-800 text-[#26363A] dark:text-slate-200 border-[#DCE5E1] dark:border-slate-700 hover:border-[#387E89]'
+                          }`}
+                        >
+                          <span>#{topic}</span>
+                          <span className={`text-[10px] ${active ? 'text-white/85' : 'text-slate-400'}`}>
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </GlassPanel>
+            );
+          })()}
+
+          {/* Campus Birthdays Today */}
+          <GlassPanel padding="p-4" className="bg-gradient-to-br from-[#FFF5F8] via-white to-[#FFF9F2] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className="font-bold text-sm text-[#26363A] dark:text-white flex items-center gap-1.5">
+                <Cake className="h-4 w-4 text-[#E56997]" /> Campus Birthdays
+              </h3>
+              <span className="text-[10px] font-bold text-[#A83B6B] bg-white/90 border border-[#F5C6D6] rounded-full px-2 py-0.5">
+                Today
+              </span>
+            </div>
+            {birthdays.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                No campus birthdays today — check back tomorrow to send a wish!
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {birthdays.slice(0, 4).map((b) => {
+                  const bUser = b.userId && typeof b.userId === 'object' ? b.userId : null;
+                  const bId = bUser?._id || b.userId;
+                  const bName = bUser?.name || b.userName || 'Campus Member';
+                  const bPhoto = bUser?.profilePhoto || b.userPhoto;
+                  return (
+                    <div key={b._id} className="flex items-center justify-between gap-2">
+                      <Link to={bId ? `/profile/${bId}` : '#'} className="flex items-center gap-2 min-w-0">
+                        {bPhoto ? (
+                          <img src={bPhoto} alt={bName} className="w-8 h-8 rounded-full object-cover border border-[#F5C6D6] flex-shrink-0" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-[#FCE7F3] text-[#A83B6B] text-[11px] font-bold flex items-center justify-center flex-shrink-0">
+                            {bName[0]?.toUpperCase() || 'B'}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#26363A] dark:text-white truncate">{bName}</p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {bUser?.department || getRoleLabel(bUser?.role || 'student')}
+                          </p>
+                        </div>
+                      </Link>
+                      {bId && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/messages?user=${encodeURIComponent(bId)}`)}
+                          className="rounded-lg bg-white border border-[#F5C6D6] px-2.5 py-1 text-[10px] font-bold text-[#A83B6B] hover:bg-[#FCE7F3] transition-colors flex-shrink-0"
+                        >
+                          Send Wish
+                        </button>
+                      )}
                     </div>
                   );
                 })}

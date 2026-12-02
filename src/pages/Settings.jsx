@@ -24,6 +24,7 @@ import { MsgiLoader, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 import { compressImageFile } from '../utils/imageCompress.js';
 import { MsgiSelect, MsgiDobSelector } from '../components/MsgiSelect.jsx';
+import SkillTagInput from '../components/SkillTagInput.jsx';
 
 const DEPARTMENT_OPTIONS = [
   { value: 'AI&DS', label: 'Artificial Intelligence & Data Science', sublabel: 'AI&DS' },
@@ -503,16 +504,14 @@ export default function Settings({ user }) {
               </div>
 
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Skills (comma separated)</label>
-                <div className="relative">
-                  <Award className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <input
-                    value={skillsText}
-                    onChange={(e) => setSkillsText(e.target.value)}
-                    className="input-premium pl-10 text-sm"
-                    placeholder="React, Node.js, Python, System Design"
-                  />
-                </div>
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Skills</label>
+                <SkillTagInput
+                  skills={skillsText.split(',').map((s) => s.trim()).filter(Boolean)}
+                  onChange={(nextSkills) => {
+                    setSkillsText(nextSkills.join(', '));
+                    setSaved(false);
+                  }}
+                />
               </div>
 
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">

@@ -54,10 +54,10 @@ export function getRoleLabel(role) {
 
 export function getRoleColor(role) {
   const colors = {
-    student: 'bg-[#387E89]/10 text-[#387E89] border-[#387E89]/25',
-    faculty: 'bg-[#66C7C0]/18 text-[#245A62] border-[#66C7C0]/40',
-    alumni: 'bg-[#F1A78C]/22 text-[#8A4632] border-[#F1A78C]/45',
-    admin: 'bg-[#26363A]/8 text-[#26363A] border-[#E5EAE7]',
+    student: 'bg-gradient-to-r from-[#EFF6FF] to-[#E2EEFF] text-[#1E40AF] border-[#BFDBFE] shadow-[0_1px_2px_rgba(37,99,235,0.08)] dark:from-blue-950/40 dark:to-blue-900/25 dark:text-blue-300 dark:border-blue-800/60',
+    faculty: 'bg-gradient-to-r from-[#EBF9F7] to-[#DFF5F2] text-[#1F5E5B] border-[#BBE6E0] shadow-[0_1px_2px_rgba(72,176,168,0.1)] dark:from-[#48B0A8]/25 dark:to-[#48B0A8]/15 dark:text-[#7CE0D6] dark:border-[#48B0A8]/40',
+    alumni: 'bg-gradient-to-r from-[#FFF4EF] to-[#FCE9E1] text-[#8E4731] border-[#F4CBB9] shadow-[0_1px_2px_rgba(232,139,107,0.1)] dark:from-[#E88B6B]/25 dark:to-[#E88B6B]/15 dark:text-[#F7B9A3] dark:border-[#E88B6B]/40',
+    admin: 'bg-gradient-to-r from-[#F4F6F6] to-[#EAEFEF] text-[#26363A] border-[#D7DFE0] shadow-[0_1px_2px_rgba(38,54,58,0.06)] dark:from-slate-800 dark:to-slate-700 dark:text-slate-200 dark:border-slate-600',
   };
   return colors[role] || colors.student;
 }
@@ -97,7 +97,7 @@ export function getRoleTheme(role) {
       portalName: 'Faculty Portal',
     },
     alumni: {
-      banner: 'bg-[#387E89]',
+      banner: 'bg-[#8A4632]',
       accentText: 'text-[#8A4632]',
       ring: 'ring-[#F1A78C]/50',
       pill: 'bg-[#F1A78C]/22 text-[#8A4632] border-[#F1A78C]/45',

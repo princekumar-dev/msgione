@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { LRUCache } from 'lru-cache';
-import { User, Connection, Birthday, Post, Story } from '../models.js';
+import { User, Connection, Birthday, Post, Story, SkillEndorsement } from '../models.js';
+import { getAlumniBadgeSummaries } from './campus.js';
 import {
   attachPostUserMedia,
   fetchUserMediaProfiles,
@@ -27,6 +28,7 @@ export default async function usersHandler(req, res) {
   if (req.method === 'GET' && req.path.match(/\/user\/([^\/]+)\/posts$/)) return getUserPosts(req, res);
   if (req.method === 'GET' && req.path.match(/\/user\/([^\/]+)$/)) return getUserById(req, res);
   if (req.method === 'PUT' && req.path.endsWith('/profile')) return updateProfile(req, res);
+  if (req.method === 'POST' && req.path.endsWith('/e2ee-key')) return saveE2eePublicKey(req, res);
   if (req.method === 'GET' && req.path.endsWith('/birthdays')) return getBirthdays(req, res);
   return res.status(404).json({ success: false, error: 'User endpoint not found' });
 }
@@ -87,8 +89,8 @@ async function getMe(req, res) {
 
 async function searchUsers(req, res) {
   try {
-    const { q, role, department, batch, limit = 20, skip = 0 } = req.query || {};
-    const cacheKey = `${req.user.id}:${q || ''}:${role || ''}:${department || ''}:${batch || ''}:${limit}:${skip}`;
+    const { q, role, department, batch, skill, city, facultyEndorsed, limit = 20, skip = 0 } = req.query || {};
+    const cacheKey = `${req.user.id}:${q || ''}:${role || ''}:${department || ''}:${batch || ''}:${skill || ''}:${city || ''}:${facultyEndorsed || ''}:${limit}:${skip}`;
     const cached = searchCache.get(cacheKey);
     if (cached) {
       return res.json(cached);
@@ -110,6 +112,18 @@ async function searchUsers(req, res) {
     if (role) filter.role = role;
     if (department) filter.department = department;
     if (batch) filter.batch = batch;
+    if (skill) {
+      const safeSkill = String(skill).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.skills = { $regex: safeSkill, $options: 'i' };
+    }
+    if (city) {
+      const safeCity = String(city).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter['location.city'] = { $regex: safeCity, $options: 'i' };
+    }
+    if (facultyEndorsed === 'true') {
+      const endorsedStudentIds = await SkillEndorsement.distinct('studentId');
+      filter._id = { ...filter._id, $in: endorsedStudentIds };
+    }
 
     const users = await User.aggregate([
       { $match: filter },
@@ -160,12 +174,38 @@ async function searchUsers(req, res) {
       connMap[revKey] = c.status;
     });
 
+    const [endorsements, alumniBadges] = await Promise.all([
+      SkillEndorsement.find({ studentId: { $in: userIds } })
+        .sort({ createdAt: -1 })
+        .populate('facultyId', 'name department')
+        .lean(),
+      getAlumniBadgeSummaries(users.filter((u) => u.role === 'alumni').map((u) => u._id)),
+    ]);
+    const endorsementMap = new Map();
+    endorsements.forEach((endorsement) => {
+      const studentId = String(endorsement.studentId);
+      if (!endorsementMap.has(studentId)) endorsementMap.set(studentId, []);
+      endorsementMap.get(studentId).push({
+        _id: endorsement._id,
+        skill: endorsement.skill,
+        note: endorsement.note,
+        createdAt: endorsement.createdAt,
+        faculty: endorsement.facultyId
+          ? { name: endorsement.facultyId.name, department: endorsement.facultyId.department }
+          : null,
+      });
+    });
+
     const enriched = users.map(u => {
       const key = req.user.id + ':' + u._id.toString();
+      const alumniSummary = alumniBadges.get(String(u._id));
       return {
         ...u,
         connectionStatus: connMap[key] || null,
         isSelf: u._id.toString() === req.user.id,
+        facultyEndorsements: endorsementMap.get(String(u._id)) || [],
+        campusBadges: alumniSummary?.badges || [],
+        campusImpact: alumniSummary?.impact || null,
       };
     });
 
@@ -194,6 +234,16 @@ async function getUserById(req, res) {
       }).lean(),
     ]);
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
+    const facultyEndorsements = user.role === 'student'
+      ? await SkillEndorsement.find({ studentId: userId })
+        .sort({ createdAt: -1 })
+        .populate('facultyId', 'name department')
+        .lean()
+      : [];
+    const alumniBadges = user.role === 'alumni'
+      ? getAlumniBadgeSummaries([userId])
+      : Promise.resolve(new Map());
+    const alumniSummary = (await alumniBadges).get(String(userId));
 
     return res.json({
       success: true,
@@ -201,6 +251,17 @@ async function getUserById(req, res) {
         ...sanitizeUserMedia(user),
         connectionStatus: conn ? conn.status : null,
         isSelf: userId === req.user.id,
+        campusBadges: alumniSummary?.badges || [],
+        campusImpact: alumniSummary?.impact || null,
+        facultyEndorsements: facultyEndorsements.map((endorsement) => ({
+          _id: endorsement._id,
+          skill: endorsement.skill,
+          note: endorsement.note,
+          createdAt: endorsement.createdAt,
+          faculty: endorsement.facultyId
+            ? { name: endorsement.facultyId.name, department: endorsement.facultyId.department }
+            : null,
+        })),
       },
     });
   } catch (err) {
@@ -311,5 +372,28 @@ async function getUserPosts(req, res) {
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to fetch user posts' });
+  }
+}
+
+async function saveE2eePublicKey(req, res) {
+  try {
+    const rawKey = typeof req.body?.publicKey === 'string' ? req.body.publicKey.trim() : '';
+    if (!rawKey || rawKey.length > 1024) {
+      return res.status(400).json({ success: false, error: 'Valid E2EE public key is required' });
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawKey);
+    } catch {
+      return res.status(400).json({ success: false, error: 'Invalid public key format' });
+    }
+    if (parsed?.kty !== 'EC' || parsed?.crv !== 'P-256' || !parsed?.x || !parsed?.y) {
+      return res.status(400).json({ success: false, error: 'Public key must be an ECDH P-256 JWK' });
+    }
+    await User.updateOne({ _id: req.user.id }, { $set: { e2eePublicKey: rawKey } });
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Save E2EE key error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to save E2EE public key' });
   }
 }

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Navigation, Globe, UserPlus, Check, MessageSquare, X, Plus, Minus, Layers } from 'lucide-react';
+import { MapPin, Navigation, Globe, UserPlus, Check, MessageSquare, ShieldCheck, X, Plus, Minus, Layers } from 'lucide-react';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
 const DEFAULT_ORIGIN = { city: 'MSEC Campus, Chennai', country: 'India', lat: 13.0674, lng: 80.2376 };
@@ -13,6 +13,8 @@ const FALLBACK_COORDS = [
   { city: 'Hyderabad', country: 'India', lat: 17.385, lng: 78.4867 },
   { city: 'Mumbai', country: 'India', lat: 19.076, lng: 72.8777 },
   { city: 'Mountain View, CA', country: 'USA', lat: 37.3861, lng: -122.0839 },
+  { city: 'San Francisco', country: 'USA', lat: 37.7749, lng: -122.4194 },
+  { city: 'Bay Area', country: 'USA', lat: 37.6, lng: -122.3 },
   { city: 'Seattle, WA', country: 'USA', lat: 47.6062, lng: -122.3321 },
   { city: 'London', country: 'UK', lat: 51.5072, lng: -0.1276 },
   { city: 'Singapore', country: 'Singapore', lat: 1.3521, lng: 103.8198 },
@@ -25,6 +27,16 @@ function getInitials(name) {
     .join('')
     .slice(0, 2)
     .toUpperCase();
+}
+
+function hasCoordinates(location) {
+  if (!location || location.lat === null || location.lat === undefined || location.lng === null || location.lng === undefined) {
+    return false;
+  }
+  if (String(location.lat).trim() === '' || String(location.lng).trim() === '') return false;
+  const lat = Number(location.lat);
+  const lng = Number(location.lng);
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
 // Compute a smooth quadratic Bezier curve of [lat, lng] points between two coordinates
@@ -55,7 +67,7 @@ export default function WorldNetworkMap({
   sentRequests = {},
 }) {
   const [myLocation, setMyLocation] = useState(() => {
-    if (currentUser?.location?.lat && currentUser?.location?.lng) {
+    if (hasCoordinates(currentUser?.location)) {
       return currentUser.location;
     }
     return DEFAULT_ORIGIN;
@@ -73,27 +85,39 @@ export default function WorldNetworkMap({
 
   const mappedUsers = useMemo(() => {
     return users.map((u, idx) => {
-      const hasValidCoords =
-        u.location &&
-        Number.isFinite(Number(u.location.lat)) &&
-        Number.isFinite(Number(u.location.lng));
+      const location = u.location || {};
+      const hasValidCoords = hasCoordinates(location);
+      const city = String(location.city || '').trim();
+      const normalizedCity = city.toLowerCase();
+      const country = String(location.country || '').trim().toLowerCase();
+      const fallbackLocation = city
+        ? FALLBACK_COORDS.find((item) => {
+          const knownCity = item.city.toLowerCase();
+          const knownCountry = item.country.toLowerCase();
+          const countryMatches = !country || country === knownCountry
+            || (knownCountry === 'usa' && ['us', 'united states', 'united states of america'].includes(country))
+            || (knownCountry === 'uk' && ['gb', 'united kingdom'].includes(country));
+          return countryMatches && (normalizedCity === knownCity || normalizedCity.startsWith(`${knownCity},`));
+        })
+        : null;
       const loc = hasValidCoords
         ? {
-          city: u.location.city || 'Campus Member',
-          country: u.location.country || '',
-          lat: Number(u.location.lat),
-          lng: Number(u.location.lng),
+          city: city || 'Campus Member',
+          country: location.country || '',
+          lat: Number(location.lat),
+          lng: Number(location.lng),
         }
-        : FALLBACK_COORDS[idx % FALLBACK_COORDS.length];
+        : fallbackLocation;
+      if (!loc) return null;
       const angle = (idx * 137.5 * Math.PI) / 180;
-      const jitterLat = hasValidCoords ? Math.sin(angle) * 0.25 : 0;
-      const jitterLng = hasValidCoords ? Math.cos(angle) * 0.25 : 0;
+      const jitterLat = Math.sin(angle) * 0.04;
+      const jitterLng = Math.cos(angle) * 0.04;
       return {
         ...u,
         resolvedLocation: loc,
         coords: [loc.lat + jitterLat, loc.lng + jitterLng],
       };
-    });
+    }).filter(Boolean);
   }, [users]);
 
   // Initialize Leaflet map once
@@ -310,7 +334,7 @@ export default function WorldNetworkMap({
   };
 
   return (
-    <div className="relative rounded-3xl overflow-hidden border border-[#E5EAE7] dark:border-slate-800 shadow-sm bg-[#e6f3f3]">
+    <div className="relative isolate z-0 rounded-3xl overflow-hidden border border-[#E5EAE7] dark:border-slate-800 shadow-sm bg-[#e6f3f3]">
       {/* Real Leaflet Map Container with Floating Overlay Controls */}
       <div data-lenis-prevent className="relative w-full h-[270px] sm:h-[380px] lg:h-[430px]">
         <div ref={mapContainerRef} className="w-full h-full z-0" />
@@ -442,6 +466,34 @@ export default function WorldNetworkMap({
                 </p>
                 {selectedUser.bio && (
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 mb-3">{selectedUser.bio}</p>
+                )}
+                {(selectedUser.facultyEndorsements?.length > 0 || selectedUser.campusBadges?.length > 0) && (
+                  <div className="mb-3 flex flex-wrap gap-1">
+                    {selectedUser.facultyEndorsements?.slice(0, 2).map((endorsement) => (
+                      <span key={endorsement._id} className="inline-flex items-center gap-1 rounded-full bg-[#E8F4F1] px-2 py-1 text-[9px] font-bold text-[#2D6D76] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]">
+                        <ShieldCheck className="h-3 w-3" /> {endorsement.skill}
+                      </span>
+                    ))}
+                    {selectedUser.campusBadges?.map((badge) => (
+                      <span key={badge.id} className="rounded-full bg-[#FFF1E9] px-2 py-1 text-[9px] font-bold text-[#8A4632] dark:bg-[#E88B6B]/20 dark:text-[#F1A78C]">
+                        {badge.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {selectedUser.role === 'alumni' && selectedUser.campusImpact && (
+                  <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-[#F7F8F5] p-2 text-center dark:bg-slate-800">
+                    {[
+                      ['Helped', selectedUser.campusImpact.studentsHelped],
+                      ['Referrals', selectedUser.campusImpact.referralsShared],
+                      ['Competitions', selectedUser.campusImpact.competitionsSponsored],
+                    ].map(([label, count]) => (
+                      <div key={label}>
+                        <p className="text-xs font-black tabular-nums text-[#26363A] dark:text-white">{count}</p>
+                        <p className="text-[8px] font-semibold text-slate-500 dark:text-slate-400">{label}</p>
+                      </div>
+                    ))}
+                  </div>
                 )}
 
                 <div className="flex items-center gap-2">

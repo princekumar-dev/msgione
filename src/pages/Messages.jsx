@@ -14,11 +14,12 @@ import {
   ShieldCheck,
   MessageSquare,
   Lock,
+  BadgeCheck,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 import { ChatListSkeleton } from '../components/MsgiLoader.jsx';
-import { encryptText, decryptText, encryptMediaList, decryptMediaList } from '../utils/e2ee.js';
+import { ensureUserE2eeKeyPair, encryptText, decryptText, encryptMediaList, decryptMediaList } from '../utils/e2ee.js';
 import { useToast } from '../components/ToastContext.jsx';
 
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀', '🌟', '✨'];
@@ -67,6 +68,28 @@ export default function Messages({ user }) {
     }, 50);
   }, []);
 
+  const getE2eeOpts = useCallback(
+    (convObj) => ({
+      localUserId: currentUserId,
+      peerPublicKey: !convObj?.isGroup ? convObj?.partners?.[0]?.e2eePublicKey || '' : '',
+    }),
+    [currentUserId]
+  );
+
+  useEffect(() => {
+    if (!currentUserId) return;
+    let active = true;
+    ensureUserE2eeKeyPair(currentUserId).then((res) => {
+      if (!active || !res?.publicKey) return;
+      if (res.isNew || user?.e2eePublicKey !== res.publicKey) {
+        apiClient.post('/api/users/e2ee-key', { publicKey: res.publicKey }).catch(() => {});
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUserId, user?.e2eePublicKey]);
+
   const loadConversations = useCallback(async () => {
     try {
       const [convRes, connRes, dirRes] = await Promise.allSettled([
@@ -79,15 +102,16 @@ export default function Messages({ user }) {
         const list = await Promise.all(
           rawList.map(async (conv) => {
             const participants = conv.participants || conv.partners?.map((p) => p._id) || [];
+            const e2eeOpts = getE2eeOpts(conv);
             if (typeof conv.lastMessage === 'string') {
-              return { ...conv, lastMessage: await decryptText(conv.lastMessage, conv._id, participants) };
+              return { ...conv, lastMessage: await decryptText(conv.lastMessage, conv._id, participants, e2eeOpts) };
             }
             if (conv.lastMessage && typeof conv.lastMessage === 'object' && conv.lastMessage.text) {
               return {
                 ...conv,
                 lastMessage: {
                   ...conv.lastMessage,
-                  text: await decryptText(conv.lastMessage.text, conv._id, participants),
+                  text: await decryptText(conv.lastMessage.text, conv._id, participants, e2eeOpts),
                 },
               };
             }
@@ -134,7 +158,7 @@ export default function Messages({ user }) {
     } finally {
       setLoading(false);
     }
-  }, [id, currentUserId, activeConvId, showToast]);
+  }, [id, currentUserId, activeConvId, showToast, getE2eeOpts]);
 
   const loadMessages = useCallback(async (convId, shouldScroll = false) => {
     if (!convId) return;
@@ -143,11 +167,12 @@ export default function Messages({ user }) {
       if (res.success) {
         const convObj = conversations.find((c) => c._id === convId);
         const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
+        const e2eeOpts = getE2eeOpts(convObj);
         const decrypted = await Promise.all(
           (res.messages || []).map(async (m) => ({
             ...m,
-            text: m.text ? await decryptText(m.text, convId, participants) : m.text,
-            media: m.media?.length ? await decryptMediaList(m.media, convId, participants) : m.media,
+            text: m.text ? await decryptText(m.text, convId, participants, e2eeOpts) : m.text,
+            media: m.media?.length ? await decryptMediaList(m.media, convId, participants, e2eeOpts) : m.media,
           }))
         );
         setMessages(decrypted);
@@ -252,10 +277,11 @@ export default function Messages({ user }) {
       const plainMedia = media.map((m) => ({ url: m.url, type: m.type, fileName: m.fileName }));
       const convObj = conversations.find((c) => c._id === activeConvId);
       const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
+      const e2eeOpts = getE2eeOpts(convObj);
 
       const [cipherText, cipherMedia] = await Promise.all([
-        plainText ? encryptText(plainText, activeConvId, participants) : Promise.resolve(''),
-        plainMedia.length > 0 ? encryptMediaList(plainMedia, activeConvId, participants) : Promise.resolve([]),
+        plainText ? encryptText(plainText, activeConvId, participants, e2eeOpts) : Promise.resolve(''),
+        plainMedia.length > 0 ? encryptMediaList(plainMedia, activeConvId, participants, e2eeOpts) : Promise.resolve([]),
       ]);
 
       const res = await apiClient.post(`/api/messages/conversation/${activeConvId}/send`, {
@@ -373,17 +399,15 @@ export default function Messages({ user }) {
   return (
     <div className="max-w-7xl mx-auto">
       <div
-        className={`${
-          activeConvId
+        className={`${activeConvId
             ? 'fixed inset-0 z-[95] rounded-none border-0 h-[100dvh] md:static md:z-auto md:glass-panel md:h-[calc(100vh-136px)] md:min-h-[460px] md:shadow-xl'
             : 'glass-panel h-[calc(100dvh-152px)] lg:h-[calc(100vh-136px)] md:min-h-[460px] shadow-xl'
-        } overflow-hidden flex bg-white dark:bg-slate-950`}
+          } overflow-hidden flex bg-white dark:bg-slate-950`}
       >
         {/* Left Sidebar: MSGI ONE Chats & Network */}
         <aside
-          className={`${
-            activeConvId ? 'hidden md:flex' : 'flex'
-          } w-full md:w-80 lg:w-[340px] flex-col border-r border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80`}
+          className={`${activeConvId ? 'hidden md:flex' : 'flex'
+            } w-full md:w-80 lg:w-[340px] flex-col border-r border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/80`}
         >
           {/* Sidebar Header */}
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3 bg-gradient-to-b from-white to-slate-50/70 dark:from-slate-900 dark:to-slate-900">
@@ -433,11 +457,10 @@ export default function Messages({ user }) {
                   key={t.id}
                   type="button"
                   onClick={() => setRoleFilter(t.id)}
-                  className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-all ${
-                    roleFilter === t.id
+                  className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-all ${roleFilter === t.id
                       ? 'bg-[#387E89] text-white shadow-sm'
                       : 'text-slate-500 hover:text-[#387E89] dark:hover:text-white'
-                  }`}
+                    }`}
                 >
                   {t.label}
                 </button>
@@ -527,9 +550,17 @@ export default function Messages({ user }) {
                       onClick={() => startOrOpenChat(p._id)}
                       className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800 text-left transition-colors"
                     >
-                      <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                        {getInitials(p.name)}
-                      </div>
+                      {p.profilePhoto ? (
+                        <img
+                          src={p.profilePhoto}
+                          alt={p.name}
+                          className="w-8 h-8 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                          {getInitials(p.name)}
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.name}</p>
                         <p className="text-[10px] text-slate-500 truncate">
@@ -573,11 +604,10 @@ export default function Messages({ user }) {
                       ref={(el) => { convItemRefs.current[conv._id] = el; }}
                       type="button"
                       onClick={() => setActiveConvId(conv._id)}
-                      className={`relative w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ${
-                        isActive
+                      className={`relative w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ${isActive
                           ? 'bg-slate-100/90 dark:bg-slate-800'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                      }`}
+                        }`}
                     >
                       {p?.profilePhoto ? (
                         <img
@@ -587,13 +617,12 @@ export default function Messages({ user }) {
                         />
                       ) : (
                         <div
-                          className={`w-11 h-11 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 ${
-                            p?.role === 'alumni'
+                          className={`w-11 h-11 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 ${p?.role === 'alumni'
                               ? 'brand-gold-gradient'
                               : p?.role === 'faculty'
-                              ? 'royal-gradient'
-                              : 'bg-slate-900'
-                          }`}
+                                ? 'royal-gradient'
+                                : 'bg-slate-900'
+                            }`}
                         >
                           {getInitials(p?.name || conv.groupName)}
                         </div>
@@ -641,17 +670,24 @@ export default function Messages({ user }) {
                         onClick={() => startOrOpenChat(p._id)}
                         className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                       >
-                        <div
-                          className={`w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 ${
-                            p.role === 'alumni'
-                              ? 'brand-gold-gradient'
-                              : p.role === 'faculty'
-                              ? 'royal-gradient'
-                              : 'bg-slate-900'
-                          }`}
-                        >
-                          {getInitials(p.name)}
-                        </div>
+                        {p.profilePhoto ? (
+                          <img
+                            src={p.profilePhoto}
+                            alt={p.name}
+                            className="w-10 h-10 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
+                          />
+                        ) : (
+                          <div
+                            className={`w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 ${p.role === 'alumni'
+                                ? 'brand-gold-gradient'
+                                : p.role === 'faculty'
+                                  ? 'royal-gradient'
+                                  : 'bg-slate-900'
+                              }`}
+                          >
+                            {getInitials(p.name)}
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.name}</p>
                           <p className="text-[11px] text-slate-500 truncate">
@@ -700,29 +736,50 @@ export default function Messages({ user }) {
                       className="flex items-center gap-2.5 sm:gap-3 min-w-0 hover:opacity-85 transition-opacity"
                       title={`View ${activePartner.name}'s profile`}
                     >
-                      <div
-                        className={`w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-sm ${
-                          activePartner?.role === 'alumni'
-                            ? 'brand-gold-gradient'
-                            : activePartner?.role === 'faculty'
-                            ? 'royal-gradient'
-                            : 'bg-slate-900'
-                        }`}
-                      >
-                        {getInitials(activePartner?.name)}
-                      </div>
+                      {activePartner.profilePhoto ? (
+                        <img
+                          src={activePartner.profilePhoto}
+                          alt={activePartner.name}
+                          className="w-10 h-10 rounded-full object-cover flex-shrink-0 border border-[#E5EAE7] shadow-sm"
+                        />
+                      ) : (
+                        <div
+                          className={`w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-sm ${activePartner?.role === 'alumni'
+                              ? 'brand-gold-gradient'
+                              : activePartner?.role === 'faculty'
+                                ? 'royal-gradient'
+                                : 'bg-slate-900'
+                            }`}
+                        >
+                          {getInitials(activePartner?.name)}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {activePartner?.name}
-                          </h2>
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border flex-shrink-0 ${getRoleColor(activePartner.role)}`}>
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {activePartner?.name}
+                            </h2>
+                            {(['faculty', 'alumni', 'admin'].includes(activePartner.role) || activePartner.emailVerified) && (
+                              <BadgeCheck
+                                title="Verified MSEC Member"
+                                className="h-4 w-4 fill-[#1D9BF0] text-white flex-shrink-0"
+                              />
+                            )}
+                          </span>
+                          <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border flex-shrink-0 ${getRoleColor(activePartner.role)}`}>
                             {getRoleLabel(activePartner.role)}
                           </span>
                         </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate flex items-center gap-1">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate flex items-center gap-1.5 mt-0.5">
                           <span>{[activePartner?.department, activePartner?.batch].filter(Boolean).join(' · ') || 'MSGI ONE Member'}</span>
-                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] text-[#387E89] font-semibold">· <Lock className="h-2.5 w-2.5" /> Encrypted</span>
+                          <span
+                            title="End-to-end encrypted chat"
+                            aria-label="End-to-end encrypted chat"
+                            className="inline-flex items-center text-emerald-600 dark:text-emerald-400 flex-shrink-0"
+                          >
+                            <Lock className="h-3 w-3" />
+                          </span>
                         </p>
                       </div>
                     </Link>
@@ -792,11 +849,10 @@ export default function Messages({ user }) {
                     return (
                       <div key={m._id || idx} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div
-                          className={`max-w-[78%] sm:max-w-[66%] rounded-2xl px-4 py-2.5 shadow-sm ${
-                            isMine
+                          className={`max-w-[78%] sm:max-w-[66%] rounded-2xl px-4 py-2.5 shadow-sm ${isMine
                               ? 'royal-gradient text-white rounded-br-sm shadow-md'
                               : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-bl-sm border border-slate-200/80 dark:border-slate-700'
-                          }`}
+                            }`}
                         >
                           {m.media?.length > 0 && (
                             <div className="space-y-1.5 mb-1.5">

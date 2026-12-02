@@ -1,4 +1,4 @@
-import { Post, User, Notification, Connection } from '../models.js';
+import { Post, User, Notification, Connection, EventRSVP, OpportunityApplication } from '../models.js';
 import {
   attachPostUserMedia,
   fetchUserMediaProfiles,
@@ -101,11 +101,22 @@ async function getFeed(req, res) {
     const ranked = posts
       .map((rawPost) => {
         const p = sanitizeAuthorAvatar(attachPostUserMedia(rawPost, userProfiles));
+        const authorObj = typeof p.authorId === 'object' && p.authorId !== null ? p.authorId : null;
+        const authorIdStr = String(authorObj?._id || p.authorId);
+        if (
+          p.visibility === 'department-only' &&
+          authorIdStr !== String(userId) &&
+          req.user.role !== 'admin'
+        ) {
+          const viewerDept = (me?.department || '').trim().toLowerCase();
+          const authorDept = (authorObj?.department || '').trim().toLowerCase();
+          if (!viewerDept || !authorDept || viewerDept !== authorDept) {
+            return null;
+          }
+        }
         const ageHours = Math.max(0, (nowMs - new Date(p.createdAt).getTime()) / 3600000);
         const recencyScore = Math.exp(-ageHours / 24) * 50;
         const engagementScore = (p.likeCount || 0) * 3 + (p.comments?.length || 0) * 5;
-        const authorObj = typeof p.authorId === 'object' && p.authorId !== null ? p.authorId : null;
-        const authorIdStr = String(authorObj?._id || p.authorId);
         const isConn = connectedIds.has(authorIdStr) ? 20 : 0;
         const sameDept = me?.department && authorObj?.department === me.department ? 12 : 0;
         const hasMedia = Array.isArray(p.media) && p.media.length > 0 ? 10 : 0;
@@ -115,10 +126,12 @@ async function getFeed(req, res) {
           _score: recencyScore + engagementScore + isConn + sameDept + hasMedia + categoryBoost,
         };
       })
+      .filter(Boolean)
       .sort((a, b) => b._score - a._score)
       .slice(0, Number(limit));
 
-    return res.json({ success: true, posts: ranked, count: ranked.length });
+    const enrichedPosts = await enrichCampusActions(ranked, userId, req.user.role);
+    return res.json({ success: true, posts: enrichedPosts, count: enrichedPosts.length });
   } catch (err) {
     console.error('Feed error:', err);
     return res.status(500).json({ success: false, error: 'Failed to load feed' });
@@ -138,10 +151,10 @@ async function createPost(req, res) {
 
     const validCategories = ['update', 'event', 'opportunity', 'achievement'];
     const resolvedCategory = validCategories.includes(category) ? category : 'update';
-    if (resolvedCategory === 'opportunity' && !['faculty', 'alumni', 'admin'].includes(author.role)) {
+    if (['opportunity', 'event'].includes(resolvedCategory) && !['faculty', 'alumni', 'admin'].includes(author.role)) {
       return res.status(403).json({
         success: false,
-        error: 'Only Faculty, Alumni, or Admin can post opportunities.',
+        error: 'Only Faculty, Alumni, or Admin can post events, competitions, or opportunities.',
       });
     }
 
@@ -260,11 +273,47 @@ async function getUserPosts(req, res) {
       ...(Array.isArray(post.comments) ? post.comments.map((comment) => comment.userId) : []),
     ]);
     const userProfiles = await fetchUserMediaProfiles(userIds);
+    const enrichedPosts = await enrichCampusActions(
+      posts.map((post) => sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles))),
+      req.user.id,
+      req.user.role
+    );
     return res.json({
       success: true,
-      posts: posts.map((post) => sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles))),
+      posts: enrichedPosts,
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load user posts' });
   }
+}
+
+async function enrichCampusActions(posts, userId, userRole) {
+  if (posts.length === 0) return posts;
+  const eventIds = posts.filter((post) => post.category === 'event').map((post) => post._id);
+  const alumniOpportunityIds = userRole === 'student'
+    ? posts
+      .filter((post) => post.category === 'opportunity' && (post.authorRole === 'alumni' || post.authorId?.role === 'alumni'))
+      .map((post) => post._id)
+    : [];
+  const [rsvpCounts, myRsvps, myApplications] = await Promise.all([
+    eventIds.length
+      ? EventRSVP.aggregate([
+        { $match: { postId: { $in: eventIds } } },
+        { $group: { _id: '$postId', count: { $sum: 1 } } },
+      ])
+      : [],
+    eventIds.length ? EventRSVP.find({ postId: { $in: eventIds }, userId }).select('postId').lean() : [],
+    alumniOpportunityIds.length
+      ? OpportunityApplication.find({ postId: { $in: alumniOpportunityIds }, studentId: userId }).select('postId').lean()
+      : [],
+  ]);
+  const rsvpCountMap = new Map(rsvpCounts.map((row) => [String(row._id), row.count]));
+  const rsvpIds = new Set(myRsvps.map((rsvp) => String(rsvp.postId)));
+  const applicationIds = new Set(myApplications.map((application) => String(application.postId)));
+  return posts.map((post) => ({
+    ...post,
+    eventRsvpCount: rsvpCountMap.get(String(post._id)) || 0,
+    hasRsvped: rsvpIds.has(String(post._id)),
+    hasApplied: applicationIds.has(String(post._id)),
+  }));
 }
