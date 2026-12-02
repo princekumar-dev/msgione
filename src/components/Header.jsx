@@ -63,7 +63,14 @@ export default function Header({ user, onLogout }) {
 
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) setShowDropdown(false);
+      const target = e.target;
+      if (
+        dropdownRef.current?.contains(target) ||
+        (target instanceof Element && target.closest('[data-notifications-popover]'))
+      ) {
+        return;
+      }
+      setShowDropdown(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);

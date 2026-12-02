@@ -226,6 +226,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
   return createPortal(
     <div className="fixed inset-0 z-[100] bg-black/20 sm:bg-transparent" onClick={onClose}>
       <div
+        data-notifications-popover
         style={{
           top: `${Math.min(anchorTop, 80)}px`,
           right: typeof window !== 'undefined' && window.innerWidth >= 640 ? `${anchorRight}px` : '12px',
