@@ -283,21 +283,29 @@ export default function Connections({ user }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
+      <div className="rounded-3xl bg-gradient-to-br from-[#F1F8F6] via-white to-[#F4F7FB] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 border border-[#E5EAE7] dark:border-slate-800 p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#387E89]">MSGI ONE · MSEC</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#26363A] dark:text-white">{communityTitle}</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{communityDescription}</p>
+          <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-[#26363A] dark:text-white">{communityTitle}</h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">{communityDescription}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2">
-            <p className="text-sm font-bold text-[#26363A] dark:text-white">{connectedPeople.length}</p>
-            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Connections</p>
-          </div>
-          <div className="rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2">
-            <p className="text-sm font-bold text-[#26363A] dark:text-white">{pending.length}</p>
-            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Requests</p>
-          </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:gap-2.5 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setTab('network')}
+            className="rounded-2xl border border-[#DCE5E1] dark:border-slate-700 bg-white/90 dark:bg-slate-900 px-4 py-2.5 text-left hover:border-[#387E89] transition-colors"
+          >
+            <p className="text-base sm:text-sm font-black text-[#26363A] dark:text-white tabular-nums">{connectedPeople.length}</p>
+            <p className="text-[11px] sm:text-[10px] font-semibold text-slate-500 dark:text-slate-400">Connections</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('requests')}
+            className="rounded-2xl border border-[#DCE5E1] dark:border-slate-700 bg-white/90 dark:bg-slate-900 px-4 py-2.5 text-left hover:border-[#387E89] transition-colors"
+          >
+            <p className="text-base sm:text-sm font-black text-[#26363A] dark:text-white tabular-nums">{pending.length}</p>
+            <p className="text-[11px] sm:text-[10px] font-semibold text-slate-500 dark:text-slate-400">Requests</p>
+          </button>
         </div>
       </div>
       {loadError && (
