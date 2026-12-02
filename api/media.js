@@ -55,7 +55,7 @@ export default async function mediaHandler(req, res) {
           buffer = await sharp(original, { limitInputPixels: 40000000 })
             .rotate()
             .resize({ width: 1440, height: 1920, fit: 'inside', withoutEnlargement: true })
-            .webp({ quality: 78, effort: 4 })
+            .webp({ quality: 78, effort: 2 })
             .toBuffer();
           contentType = 'image/webp';
         }

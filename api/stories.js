@@ -1,5 +1,5 @@
 import { Story, User, Conversation, Message, Notification } from '../models.js';
-import { sanitizeAuthorAvatar, sanitizeStoryMedia, toAvatarUrl } from './mediaHelper.js';
+import { fetchUserMediaProfiles, sanitizeAuthorAvatar, sanitizeStoryMedia, toAvatarUrl } from './mediaHelper.js';
 
 export default async function storiesHandler(req, res) {
   if (req.method === 'GET') return getStories(req, res);
@@ -14,14 +14,43 @@ export default async function storiesHandler(req, res) {
 async function getStories(req, res) {
   try {
     const now = new Date();
-    const stories = await Story.find({ expiresAt: { $gt: now } })
-      .populate('authorId', 'name role profilePhoto department batch updatedAt')
-      .sort({ createdAt: -1 })
-      .limit(30)
-      .lean();
+    const stories = await Story.aggregate([
+      { $match: { expiresAt: { $gt: now } } },
+      { $sort: { createdAt: -1 } },
+      { $limit: 30 },
+      {
+        $set: {
+          mediaUrl: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: [{ $type: '$mediaUrl' }, 'string'] },
+                  { $regexMatch: { input: '$mediaUrl', regex: '^data:image/' } },
+                ],
+              },
+              'data:image/',
+              '$mediaUrl',
+            ],
+          },
+          authorPhoto: '',
+        },
+      },
+    ]);
+
+    const authorProfiles = await fetchUserMediaProfiles(stories.map((s) => s.authorId));
+    const enriched = stories.map((story) => {
+      const author = authorProfiles.get(String(story.authorId));
+      return sanitizeStoryMedia({
+        ...story,
+        authorId: author || story.authorId,
+        authorName: author?.name || story.authorName,
+        authorPhoto: author?.profilePhoto || '',
+      });
+    });
+
     return res.json({
       success: true,
-      stories: stories.map((story) => sanitizeStoryMedia(sanitizeAuthorAvatar(story))),
+      stories: enriched,
     });
   } catch (err) {
     console.error('Get stories error:', err);

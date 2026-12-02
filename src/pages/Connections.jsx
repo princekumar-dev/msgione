@@ -541,7 +541,10 @@ export default function Connections({ user }) {
                   {(person.profession || person.company || person.institution || person.location?.city) && (() => {
                     const rawProf = (person.profession || '').trim();
                     const atParts = rawProf.includes(' @ ') ? rawProf.split(' @ ') : null;
-                    const degreeOrRole = atParts ? atParts[0].trim() : rawProf;
+                    let degreeOrRole = atParts ? atParts[0].trim() : rawProf;
+                    if (person.role === 'student' && person.department && /^B\.(?:E|Tech)\.?\s+[A-Za-z&]+\s+Undergrad$/i.test(degreeOrRole)) {
+                      degreeOrRole = degreeOrRole.replace(/^(B\.(?:E|Tech)\.?\s+)[A-Za-z&]+(\s+Undergrad)$/i, `$1${person.department}$2`);
+                    }
                     const orgOrCollege = (person.company || (atParts ? atParts[1] : '') || person.institution || '').trim();
                     const RoleMetaIcon = person.role === 'student' ? GraduationCap : Building;
 

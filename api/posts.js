@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Post, User, Notification, Connection, EventRSVP, OpportunityApplication } from '../models.js';
 import {
   attachPostUserMedia,
@@ -56,20 +57,25 @@ async function getFeed(req, res) {
     connectedIds.delete(userId);
 
     // Build visibility filter
+    const userObjId = mongoose.Types.ObjectId.isValid(userId) ? new mongoose.Types.ObjectId(userId) : userId;
+    const connectedObjIds = Array.from(connectedIds)
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
     let postFilter = {};
     if (visibility === 'connections-only') {
       postFilter = {
         $or: [
-          { authorId: userId },
-          { authorId: { $in: Array.from(connectedIds) }, visibility: { $in: ['public', 'connections-only'] } },
+          { authorId: userObjId },
+          { authorId: { $in: connectedObjIds }, visibility: { $in: ['public', 'connections-only'] } },
           { visibility: 'public' },
         ],
       };
     } else if (visibility === 'department-only') {
       postFilter = {
         $or: [
-          { authorId: userId },
-          { authorId: { $in: Array.from(connectedIds) }, visibility: { $in: ['public', 'department-only'] }, authorDepartment: me?.department },
+          { authorId: userObjId },
+          { authorId: { $in: connectedObjIds }, visibility: { $in: ['public', 'department-only'] }, authorDepartment: me?.department },
           { visibility: 'public' },
         ],
       };
@@ -84,12 +90,52 @@ async function getFeed(req, res) {
       postFilter.category = category;
     }
 
-    const posts = await Post.find(postFilter)
-      .select('-authorPhoto -comments.userPhoto')
-      .sort({ createdAt: -1 })
-      .limit(Math.max(Number(limit), 50))
-      .skip(Number(skip))
-      .lean();
+    const parsedLimit = Math.min(Math.max(Number(limit) || 20, 1), 50);
+    const parsedSkip = Math.max(Number(skip) || 0, 0);
+
+    const posts = await Post.aggregate([
+      { $match: postFilter },
+      { $sort: { createdAt: -1 } },
+      { $skip: parsedSkip },
+      { $limit: parsedLimit },
+      {
+        $set: {
+          authorPhoto: '',
+          comments: {
+            $map: {
+              input: { $ifNull: ['$comments', []] },
+              as: 'c',
+              in: { $mergeObjects: ['$$c', { userPhoto: '' }] },
+            },
+          },
+          media: {
+            $map: {
+              input: { $ifNull: ['$media', []] },
+              as: 'm',
+              in: {
+                $mergeObjects: [
+                  '$$m',
+                  {
+                    url: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $eq: [{ $type: '$$m.url' }, 'string'] },
+                            { $regexMatch: { input: '$$m.url', regex: '^data:image/' } },
+                          ],
+                        },
+                        'data:image/',
+                        '$$m.url',
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    ]);
 
     const userIds = posts.flatMap((post) => [
       post.authorId,

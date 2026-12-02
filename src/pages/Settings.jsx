@@ -189,6 +189,8 @@ export default function Settings({ user }) {
         rollNumber: form.rollNumber,
         employeeId: form.employeeId,
         graduationYear: form.graduationYear,
+        profession: form.profession,
+        company: form.company,
         phoneNumber: form.phoneNumber,
         bio: form.bio,
         dateOfBirth: form.dateOfBirth || undefined,
@@ -441,7 +443,14 @@ export default function Settings({ user }) {
                 <MsgiSelect
                   value={form.department || ''}
                   onChange={(val) => {
-                    setForm((prev) => ({ ...prev, department: val }));
+                    setForm((prev) => {
+                      let nextProf = prev.profession || '';
+                      if (nextProf && prev.department && val && prev.department !== val) {
+                        const escaped = prev.department.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                        nextProf = nextProf.replace(new RegExp(`\\b${escaped}\\b`, 'i'), val);
+                      }
+                      return { ...prev, department: val, profession: nextProf };
+                    });
                     setSaved(false);
                   }}
                   options={DEPARTMENT_OPTIONS}
@@ -462,6 +471,16 @@ export default function Settings({ user }) {
                   placeholder="Select Batch"
                   icon={GraduationCap}
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Headline / Role</label>
+                <input name="profession" className="input-premium text-sm" placeholder="e.g. B.E. AI&DS Undergrad" value={form.profession || ''} onChange={handleChange} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Institution / Company</label>
+                <input name="company" className="input-premium text-sm" placeholder="e.g. MSEC" value={form.company || ''} onChange={handleChange} />
               </div>
 
               <div className="space-y-1.5">

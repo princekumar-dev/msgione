@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, UserCheck, Gift, Sparkles, Users, ArrowRight } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
-import { MsgiLoader, useMinimumLoaderTime } from './MsgiLoader.jsx';
+import { MsgiLoader } from './MsgiLoader.jsx';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
 export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, anchorRight = 24, setUnreadCount }) {
@@ -12,7 +12,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState([]);
   const [todayBirthdays, setTodayBirthdays] = useState([]);
-  const [loading, startLoading, finishLoading] = useMinimumLoaderTime(false);
+  const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState('all'); // 'all' | 'requests' | 'birthdays'
   const [busyIds, setBusyIds] = useState({});
   const [wishInputs, setWishInputs] = useState({});
@@ -20,29 +20,53 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    startLoading();
+    if (notifications.length === 0 && todayBirthdays.length === 0) {
+      setLoading(true);
+    }
     (async () => {
       try {
-        const bdayRes = await apiClient.get('/api/birthday/today', { cache: false }).catch(() => null);
-        if (active && bdayRes?.success) {
-          setTodayBirthdays((bdayRes.birthdays || []).filter((b) => !b.isSelf));
+        const [notifResult, bdayResult] = await Promise.allSettled([
+          apiClient.get('/api/notifications?limit=50', { cache: false }),
+          apiClient.get('/api/birthday/today', { cache: false }),
+        ]);
+        if (!active) return;
+
+        let nextNotifs = null;
+        if (notifResult.status === 'fulfilled' && notifResult.value?.success) {
+          nextNotifs = notifResult.value.notifications || [];
+          setNotifications(nextNotifs);
+          setUnreadCount?.(nextNotifs.filter((n) => !n.read).length);
         }
-        const res = await apiClient.get('/api/notifications?limit=50', { cache: false });
-        if (!active || !res?.success) return;
-        const list = res.notifications || [];
-        setNotifications(list);
-        setUnreadCount?.(list.filter((n) => !n.read).length);
+
+        if (bdayResult.status === 'fulfilled' && bdayResult.value?.success) {
+          const bdays = (bdayResult.value.birthdays || []).filter((b) => !b.isSelf);
+          setTodayBirthdays(bdays);
+          // If birthday/today just created new birthday notifications on the backend, refresh notifications once
+          if (
+            bdays.length > 0 &&
+            nextNotifs &&
+            !nextNotifs.some((n) => n.url?.startsWith('#birthday-friend-'))
+          ) {
+            const refreshed = await apiClient.get('/api/notifications?limit=50', { cache: false }).catch(() => null);
+            if (active && refreshed?.success) {
+              const rList = refreshed.notifications || [];
+              setNotifications(rList);
+              setUnreadCount?.(rList.filter((n) => !n.read).length);
+            }
+          }
+        }
         window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
       } catch {
         // ignore
       } finally {
-        if (active) finishLoading();
+        if (active) setLoading(false);
       }
     })();
     return () => {
       active = false;
     };
-  }, [isOpen, setUnreadCount, startLoading, finishLoading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, setUnreadCount]);
 
   useEffect(() => {
     if (!isOpen) return;

@@ -313,6 +313,21 @@ async function updateProfile(req, res) {
     }
     set.updatedAt = new Date();
 
+    const existingUser = await User.findById(req.user.id).select('department profession role').lean();
+    if (!existingUser) return res.status(404).json({ success: false, error: 'User not found' });
+
+    // Keep auto-generated student degree/department headline in sync when department changes
+    if (set.department && existingUser.department && set.department !== existingUser.department) {
+      const currentProf = typeof set.profession === 'string' ? set.profession : (existingUser.profession || '');
+      if (currentProf) {
+        const escapedOld = existingUser.department.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const deptPattern = new RegExp(`\\b${escapedOld}\\b`, 'i');
+        if (deptPattern.test(currentProf)) {
+          set.profession = currentProf.replace(deptPattern, set.department);
+        }
+      }
+    }
+
     const user = await User.findByIdAndUpdate(req.user.id, { $set: set }, { new: true }).select('-password').lean();
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
 
@@ -321,22 +336,37 @@ async function updateProfile(req, res) {
     searchCache.clear();
 
     // Sync denormalized author fields on existing posts, stories, and birthdays
-    const postStorySync = {};
+    const postSync = {};
+    const storySync = {};
     const bdaySync = {};
     if (set.name !== undefined) {
-      postStorySync.authorName = user.name;
+      postSync.authorName = user.name;
+      storySync.authorName = user.name;
       bdaySync.userName = user.name;
     }
+    if (set.department !== undefined) {
+      postSync.authorDepartment = user.department || '';
+    }
+    if (set.batch !== undefined) {
+      postSync.authorBatch = user.batch || '';
+    }
     if (set.profilePhoto !== undefined) {
-      postStorySync.authorPhoto = user.profilePhoto || '';
+      postSync.authorPhoto = user.profilePhoto || '';
+      storySync.authorPhoto = user.profilePhoto || '';
       bdaySync.userPhoto = user.profilePhoto || '';
     }
-    if (Object.keys(postStorySync).length > 0) {
-      await Promise.all([
-        Post.updateMany({ authorId: req.user.id }, { $set: postStorySync }),
-        Story.updateMany({ authorId: req.user.id }, { $set: postStorySync }),
-        Birthday.updateMany({ userId: req.user.id }, { $set: bdaySync }),
-      ]).catch(() => {});
+    const syncTasks = [];
+    if (Object.keys(postSync).length > 0) {
+      syncTasks.push(Post.updateMany({ authorId: req.user.id }, { $set: postSync }));
+    }
+    if (Object.keys(storySync).length > 0) {
+      syncTasks.push(Story.updateMany({ authorId: req.user.id }, { $set: storySync }));
+    }
+    if (Object.keys(bdaySync).length > 0) {
+      syncTasks.push(Birthday.updateMany({ userId: req.user.id }, { $set: bdaySync }));
+    }
+    if (syncTasks.length > 0) {
+      await Promise.all(syncTasks).catch(() => {});
     }
 
     return res.json({ success: true, user: sanitizeUserMedia(user) });
@@ -347,14 +377,17 @@ async function updateProfile(req, res) {
 
 async function getBirthdays(req, res) {
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const day = now.getDate();
 
     const birthdays = await Birthday.find({
-      dateOfBirth: { $gte: today, $lt: tomorrow },
-      isWished: false,
+      $expr: {
+        $and: [
+          { $eq: [{ $month: '$dateOfBirth' }, month] },
+          { $eq: [{ $dayOfMonth: '$dateOfBirth' }, day] },
+        ],
+      },
     }).populate('userId', 'name role profilePhoto department batch updatedAt').lean();
 
     return res.json({

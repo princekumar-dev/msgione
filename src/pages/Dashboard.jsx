@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Users,
@@ -53,7 +53,8 @@ export default function Dashboard({ user }) {
   const [topicFilter, setTopicFilter] = useState('');
   const [birthdays, setBirthdays] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [feedLoading, startFeedLoading, finishFeedLoading] = useMinimumLoaderTime(false);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const feedCacheRef = useRef(new Map());
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -66,10 +67,29 @@ export default function Dashboard({ user }) {
     setComposerOpen(true);
   };
 
-  const loadFeed = useCallback(async (tab) => {
-    startFeedLoading();
+  const loadFeed = useCallback(async (tab, forceRefresh = false) => {
+    const cached = feedCacheRef.current.get(tab);
+    if (cached && !forceRefresh) {
+      setPosts(cached);
+      setFeedLoading(false);
+    } else if (!cached) {
+      // Instant client-side preview from 'all' cache when switching category/role tabs
+      const allCached = feedCacheRef.current.get('all');
+      if (allCached && tab !== 'all' && tab !== 'connections') {
+        const preview = ['student', 'faculty', 'alumni'].includes(tab)
+          ? allCached.filter((p) => p.authorRole === tab)
+          : ['event', 'opportunity', 'achievement'].includes(tab)
+          ? allCached.filter((p) => p.category === tab)
+          : allCached;
+        setPosts(preview);
+        setFeedLoading(false);
+      } else {
+        setFeedLoading(true);
+      }
+    }
+
     try {
-      const params = new URLSearchParams({ limit: '30' });
+      const params = new URLSearchParams({ limit: '25' });
       if (tab === 'connections') {
         params.set('visibility', 'connections-only');
       } else if (['student', 'faculty', 'alumni'].includes(tab)) {
@@ -79,14 +99,16 @@ export default function Dashboard({ user }) {
       }
       const res = await apiClient.get(`/api/posts/feed?${params.toString()}`, { cache: false });
       if (res.success) {
-        setPosts(res.posts || []);
+        const nextPosts = res.posts || [];
+        feedCacheRef.current.set(tab, nextPosts);
+        setPosts(nextPosts);
       }
     } catch (e) {
       console.error('Feed load error', e);
     } finally {
-      await finishFeedLoading();
+      setFeedLoading(false);
     }
-  }, [finishFeedLoading, startFeedLoading]);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -99,7 +121,7 @@ export default function Dashboard({ user }) {
           apiClient.get('/api/users/me'),
           apiClient.get(`/api/users/search?${searchParams.toString()}`),
           apiClient.get('/api/stories', { cache: false }),
-          apiClient.get('/api/users/birthdays'),
+          apiClient.get('/api/birthday/today', { cache: false }),
         ]);
         if (!mounted) return;
         if (uRes.status === 'fulfilled' && uRes.value?.user) setProfile(uRes.value.user);
@@ -111,7 +133,7 @@ export default function Dashboard({ user }) {
           setStories(stRes.value.stories || []);
         }
         if (bRes.status === 'fulfilled' && bRes.value?.success) {
-          setBirthdays(bRes.value.birthdays || []);
+          setBirthdays((bRes.value.birthdays || []).filter((b) => !b.isSelf));
         }
       } finally {
         if (mounted) setLoading(false);
