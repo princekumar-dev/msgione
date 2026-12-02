@@ -556,20 +556,22 @@ export default function Dashboard({ user }) {
           </GlassPanel>
 
           {/* Campus Wall Filter Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
-            {FEED_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeTab === tab.id
-                  ? 'royal-gradient text-white shadow-sm'
-                  : 'bg-white/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-slate-400 hover:text-slate-900'
-                  }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="rounded-2xl border border-[#E5EAE7] bg-white/85 dark:border-slate-800 dark:bg-slate-900/80 p-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:dark:bg-transparent sm:p-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap">
+              {FEED_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeTab === tab.id
+                    ? 'royal-gradient text-white shadow-sm'
+                    : 'bg-[#F7F8F5] sm:bg-white/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-slate-400 hover:text-slate-900'
+                    }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Updates Stream */}
