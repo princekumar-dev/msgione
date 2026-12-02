@@ -321,7 +321,9 @@ export default function CreateComposerModal({
                   {[
                     { id: 'update', label: 'Update' },
                     { id: 'event', label: '📅 Event' },
-                    { id: 'opportunity', label: '💼 Opportunity' },
+                    ...(currentUser?.role !== 'student'
+                      ? [{ id: 'opportunity', label: '💼 Opportunity' }]
+                      : []),
                     { id: 'achievement', label: '🏆 Achievement' },
                   ].map((c) => (
                     <button

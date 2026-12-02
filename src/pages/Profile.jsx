@@ -14,21 +14,30 @@ export default function Profile({ user }) {
   const { showToast } = useToast();
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [postCount, setPostCount] = useState(null);
+  const [connectionCount, setConnectionCount] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState(null);
   const [wished, setWished] = useState(false);
   const [loading, setLoading] = useState(true);
   const isSelf = id === 'self' || id === user?.id;
 
   useEffect(() => {
+    setLoading(true);
+    setProfile(null);
+    setPosts([]);
+    setPostCount(null);
+    setConnectionCount(null);
     loadProfile();
   }, [id, user]);
 
   const loadProfile = async () => {
     try {
       const targetId = isSelf ? user?.id : id;
-      const [pRes, postsRes] = await Promise.allSettled([
+      const [pRes, postsRes, postsCountRes, connectionsRes] = await Promise.allSettled([
         apiClient.get(`/api/users/user/${targetId}`),
         apiClient.get(`/api/users/user/${targetId}/posts`),
+        apiClient.get(`/api/posts/user/${targetId}/count`),
+        apiClient.get(`/api/connections/count/${targetId}`),
       ]);
       if (pRes.status === 'fulfilled' && pRes.value.success) {
         setProfile(pRes.value.user);
@@ -36,6 +45,12 @@ export default function Profile({ user }) {
       }
       if (postsRes.status === 'fulfilled' && postsRes.value.success) {
         setPosts(postsRes.value.posts || []);
+      }
+      if (postsCountRes.status === 'fulfilled' && postsCountRes.value.success) {
+        setPostCount(postsCountRes.value.count);
+      }
+      if (connectionsRes.status === 'fulfilled' && connectionsRes.value.success) {
+        setConnectionCount(connectionsRes.value.count);
       }
     } catch (e) {
       console.error('Profile load error', e);
@@ -218,13 +233,25 @@ export default function Profile({ user }) {
                     <button onClick={handleConnect} className={`${connectionStatus === 'accepted' ? 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200 hover:bg-slate-200' : 'btn-royal text-white'} text-sm font-bold px-4 py-2 rounded-xl transition-all`}>
                       {connectionStatus === 'accepted' ? 'Connected' : 'Connect'}
                     </button>
-                    <button onClick={() => navigate('/messages')} className="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 transition-colors" title="Message">
+                    <button onClick={() => navigate(`/messages?user=${encodeURIComponent(profile._id)}`)} className="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-200 transition-colors" title="Message">
                       <Mail className="h-4 w-4" />
                     </button>
                   </>
                 )}
               </div>
             )}
+          </div>
+          <div className="mt-5 pt-4 border-t border-[#E5EAE7] dark:border-slate-800 flex items-center gap-8">
+            <div className="min-w-[4rem]">
+              <p className="text-base font-bold text-[#26363A] dark:text-white">
+                {postCount ?? '—'}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Posts</p>
+            </div>
+            <div className="min-w-[4rem]">
+              <p className="text-base font-bold text-[#26363A] dark:text-white">{connectionCount ?? '—'}</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Connections</p>
+            </div>
           </div>
         </div>
       </GlassPanel>

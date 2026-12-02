@@ -74,7 +74,8 @@ export default function Settings({ user }) {
   const [emailNotifs, setEmailNotifs] = useState(
     () => localStorage.getItem('msgione_pref_email_notifs') !== 'false'
   );
-  const [loading, , finishProfileLoading] = useMinimumLoaderTime(true);
+  const [loading, startProfileLoading, finishProfileLoading] = useMinimumLoaderTime(true);
+  const [profileLoadError, setProfileLoadError] = useState(false);
   const [saving, startSaving, finishSaving] = useMinimumLoaderTime(false);
   const [saved, setSaved] = useState(false);
   const photoInputRef = useRef(null);
@@ -85,6 +86,8 @@ export default function Settings({ user }) {
   }, []);
 
   const loadProfile = async () => {
+    startProfileLoading();
+    setProfileLoadError(false);
     try {
       const res = await apiClient.get('/api/users/me', { cache: false });
       if (res.success && res.user) {
@@ -96,9 +99,12 @@ export default function Settings({ user }) {
         setSkillsText(Array.isArray(u.skills) ? u.skills.join(', ') : '');
         setCity(u.location?.city || '');
         setCountry(u.location?.country || '');
+      } else {
+        setProfileLoadError(true);
       }
     } catch (e) {
       console.error('Settings load error', e);
+      setProfileLoadError(true);
     } finally {
       await finishProfileLoading();
     }
@@ -124,9 +130,9 @@ export default function Settings({ user }) {
           ? { maxWidth: 1280, maxHeight: 480, quality: 0.8 }
           : { maxWidth: 320, maxHeight: 320, quality: 0.82 }
       );
-      setForm((prev) => ({ ...prev, [field]: url }));
       const res = await apiClient.put('/api/users/profile', { [field]: url });
       if (res.success && res.user) {
+        setForm((prev) => ({ ...prev, [field]: url }));
         const stored = JSON.parse(localStorage.getItem('msgione_user') || '{}');
         localStorage.setItem('msgione_user', JSON.stringify({ ...stored, ...res.user }));
         window.dispatchEvent(new Event('authStateChanged'));
@@ -137,17 +143,17 @@ export default function Settings({ user }) {
         setSaved(false);
         showToast(res.error || 'Could not save photo.', 'error');
       }
-    } catch {
-      showToast('Could not read or save image file.', 'error');
+    } catch (error) {
+      showToast(error.data?.error || 'Could not read or save image file.', 'error');
     }
   };
 
   const handlePhotoRemove = async (field) => {
     setRemovingPhoto(true);
     try {
-      setForm((prev) => ({ ...prev, [field]: '' }));
       const res = await apiClient.put('/api/users/profile', { [field]: '' });
       if (res.success && res.user) {
+        setForm((prev) => ({ ...prev, [field]: '' }));
         const stored = JSON.parse(localStorage.getItem('msgione_user') || '{}');
         localStorage.setItem('msgione_user', JSON.stringify({ ...stored, ...res.user, [field]: '' }));
         window.dispatchEvent(new Event('authStateChanged'));
@@ -158,8 +164,8 @@ export default function Settings({ user }) {
       } else {
         showToast(res.error || 'Could not remove photo.', 'error');
       }
-    } catch {
-      showToast('Could not remove photo.', 'error');
+    } catch (error) {
+      showToast(error.data?.error || 'Could not remove photo.', 'error');
     } finally {
       setRemovingPhoto(false);
     }
@@ -189,13 +195,11 @@ export default function Settings({ user }) {
         coverPhoto: form.coverPhoto,
         skills,
       };
-      if (city.trim() || country.trim()) {
-        payload.location = {
-          ...(form.location || {}),
-          city: city.trim(),
-          country: country.trim(),
-        };
-      }
+      payload.location = {
+        ...(form.location || {}),
+        city: city.trim(),
+        country: country.trim(),
+      };
 
       const res = await apiClient.put('/api/users/profile', payload);
       if (res.success) {
@@ -234,6 +238,20 @@ export default function Settings({ user }) {
     return (
       <div className="flex min-h-[calc(100dvh-12rem)] items-center justify-center">
         <MsgiLoader label="Loading settings…" />
+      </div>
+    );
+  }
+
+  if (profileLoadError) {
+    return (
+      <div className="max-w-lg mx-auto">
+        <GlassPanel padding="p-8 text-center">
+          <h1 className="font-bold text-lg text-slate-900 dark:text-white mb-2">Settings could not load</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">Your profile details are unavailable right now.</p>
+          <button type="button" onClick={loadProfile} className="btn-royal text-white px-5 py-2 text-sm font-bold">
+            Try again
+          </button>
+        </GlassPanel>
       </div>
     );
   }
@@ -472,7 +490,15 @@ export default function Settings({ user }) {
                 <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">City</label>
                 <div className="relative">
                   <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <input value={city} onChange={(e) => setCity(e.target.value)} className="input-premium pl-10 text-sm" placeholder="Chennai" />
+                  <input value={city} onChange={(e) => { setCity(e.target.value); setSaved(false); }} className="input-premium pl-10 text-sm" placeholder="Chennai" />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Country</label>
+                <div className="relative">
+                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input value={country} onChange={(e) => { setCountry(e.target.value); setSaved(false); }} className="input-premium pl-10 text-sm" placeholder="India" />
                 </div>
               </div>
 

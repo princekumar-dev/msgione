@@ -1,6 +1,18 @@
 import { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Check, Calendar } from 'lucide-react';
 
+export const DEPARTMENT_OPTIONS = [
+  { value: 'AI&DS', label: 'Artificial Intelligence & Data Science', sublabel: 'AI&DS' },
+  { value: 'CSE', label: 'Computer Science & Engineering', sublabel: 'CSE' },
+  { value: 'IT', label: 'Information Technology', sublabel: 'IT' },
+  { value: 'EEE', label: 'Electrical & Electronics Engineering', sublabel: 'EEE' },
+  { value: 'ECE', label: 'Electronics & Communication Engineering', sublabel: 'ECE' },
+  { value: 'CIVIL', label: 'Civil Engineering', sublabel: 'CIVIL' },
+  { value: 'MECH', label: 'Mechanical Engineering', sublabel: 'MECH' },
+  { value: 'Machine Learning', label: 'Machine Learning', sublabel: 'AIML' },
+  { value: 'Cyber Security', label: 'Cyber Security', sublabel: 'Cyber Security' },
+];
+
 export function MsgiSelect({
   value,
   onChange,

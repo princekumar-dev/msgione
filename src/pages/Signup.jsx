@@ -67,7 +67,7 @@ export default function Signup() {
       <div aria-hidden="true" className="fixed inset-0">
         <img src="/images/campus.webp" alt="" className="h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-slate-950/35" />
-        <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-violet-950/25" />
+        <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-[#387E89]/30" />
       </div>
 
       <header className="relative z-10 mx-2 mt-2 sm:mx-3 sm:mt-3 md:mx-4 md:mt-4">
@@ -125,7 +125,7 @@ export default function Signup() {
                         key={r.id}
                         type="button"
                         onClick={() => setForm({ ...form, role: r.id })}
-                        className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl text-sm font-semibold border transition-all duration-200 ${form.role === r.id ? 'bg-violet-600 text-white border-violet-600 shadow-premium' : `${color} hover:bg-violet-50/50 border`}`}
+                        className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl text-sm font-semibold border transition-all duration-200 ${form.role === r.id ? 'bg-[#387E89] text-white border-[#387E89] shadow-premium' : `${color} hover:bg-[#F1F8F6] hover:border-[#66C7C0] border`}`}
                       >
                         <Icon className="h-4 w-4" />
                         <span>{r.label}</span>
@@ -190,7 +190,7 @@ export default function Signup() {
 
           <p className="mt-6 text-center text-sm text-slate-600">
             Already have an account?{' '}
-            <Link to="/login" className="font-semibold text-violet-700 hover:text-violet-900 hover:underline">Sign in</Link>
+            <Link to="/login" className="font-semibold text-[#2D6D76] hover:text-[#26363A] hover:underline">Sign in</Link>
           </p>
         </section>
       </main>

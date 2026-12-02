@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
@@ -21,8 +21,31 @@ import NotFound from './pages/NotFound.jsx';
 import { getToken, getUser, getDashboardPath } from './utils/auth.js';
 import { MsgiLoader, useMinimumLoaderTime } from './components/MsgiLoader.jsx';
 
+function getNavIndex(pathname) {
+  if (pathname === '/' || pathname === '/dashboard' || pathname === '/feed') return 0;
+  if (pathname === '/connections') return 1;
+  if (pathname === '/launchpad' || pathname === '/jobs') return 2;
+  if (pathname.startsWith('/messages')) return 3;
+  if (pathname.startsWith('/profile')) return 4;
+  return -1;
+}
+
 function AnimatedMain({ children }) {
   const location = useLocation();
+  const prevPathRef = useRef(location.pathname);
+  const animClassRef = useRef('animate-pageEnter');
+
+  if (prevPathRef.current !== location.pathname) {
+    const prevIdx = getNavIndex(prevPathRef.current);
+    const nextIdx = getNavIndex(location.pathname);
+    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+      animClassRef.current = nextIdx > prevIdx ? 'animate-pageSlideForward' : 'animate-pageSlideBackward';
+    } else {
+      animClassRef.current = 'animate-pageEnter';
+    }
+    prevPathRef.current = location.pathname;
+  }
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [location.pathname]);
@@ -30,7 +53,7 @@ function AnimatedMain({ children }) {
   return (
     <main
       key={location.pathname}
-      className="mx-2 mt-4 mb-24 sm:mx-3 sm:mt-5 md:mx-4 md:mt-6 lg:mx-6 xl:mx-8 animate-pageEnter"
+      className={`mx-2 mt-4 mb-24 sm:mx-3 sm:mt-5 md:mx-4 md:mt-6 lg:mx-6 xl:mx-8 ${animClassRef.current}`}
     >
       {children}
     </main>
@@ -129,6 +152,7 @@ export default function App() {
               <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
               <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
               <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+              <Route path="/launchpad" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
               <Route path="/jobs" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
               <Route path="/saved" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Saved user={user} /></ProtectedRoute>} />
               <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />

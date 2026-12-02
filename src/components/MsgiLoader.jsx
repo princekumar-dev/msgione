@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 const MSGI_S_PATH = 'M815,109 L804,121 L797,126 L787,130 L772,130 L727,115 L691,109 L653,110 L623,116 L593,128 L563,148 L544,167 L536,178 L526,197 L519,223 L520,252 L523,263 L531,280 L541,295 L553,309 L577,331 L621,362 L662,386 L733,424 L765,445 L785,466 L792,477 L796,489 L796,512 L789,530 L784,537 L769,552 L754,562 L735,571 L709,578 L691,580 L624,579 L623,580 L659,589 L701,590 L723,587 L744,582 L784,566 L812,548 L828,533 L836,523 L850,495 L853,479 L853,465 L849,446 L840,427 L828,411 L811,395 L771,368 L678,316 L639,292 L618,277 L594,254 L582,237 L574,217 L573,192 L577,176 L587,158 L597,147 L610,137 L624,130 L641,125 L656,123 L675,123 L700,128 L732,143 L750,156 L763,168 L777,185 L788,202 L811,249 L814,247 Z';
 
 export const MSGI_LOADER_FAST_WAVE_MS = 800;
-const MIN_LOADER_VISIBLE_MS = 800;
+const MIN_LOADER_VISIBLE_MS = 280;
 
 export function useMinimumLoaderTime(initialLoading = false) {
   const [isLoading, setIsLoading] = useState(initialLoading);
@@ -159,7 +159,7 @@ export function MsgiLoader({ label = 'Preparing MSGI ONE', size = 'md', fullHeig
 
 export function FeedSkeleton() {
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-contentReveal">
       {/* Desktop Command Hero Skeleton */}
       <div className="hidden md:block rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-6 space-y-4">
         <div className="flex items-center justify-between gap-4">
@@ -171,11 +171,7 @@ export function FeedSkeleton() {
               <div className="h-3 w-24 rounded-full msgi-shimmer" />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="w-20 h-14 rounded-2xl msgi-shimmer" />
-            ))}
-          </div>
+          <div className="w-44 h-14 rounded-2xl msgi-shimmer flex-shrink-0" />
         </div>
         <div className="pt-3.5 border-t border-[#E5EAE7]/70 flex items-center gap-2">
           <div className="h-9 flex-1 rounded-2xl msgi-shimmer" />
@@ -280,7 +276,7 @@ export function FeedSkeleton() {
 
 export function DirectorySkeleton({ count = 3 }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-contentReveal">
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
@@ -310,7 +306,7 @@ export function DirectorySkeleton({ count = 3 }) {
 
 export function ChatListSkeleton() {
   return (
-    <div className="divide-y divide-[#E5EAE7]/70">
+    <div className="divide-y divide-[#E5EAE7]/70 animate-contentReveal">
       {[0, 1, 2, 3, 4].map((idx) => (
         <div key={idx} className="flex items-center gap-3 px-4 py-3">
           <div className="w-11 h-11 rounded-full msgi-shimmer flex-shrink-0" />
@@ -329,7 +325,7 @@ export function ChatListSkeleton() {
 
 export function PostsOnlySkeleton({ count = 2 }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-contentReveal">
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
@@ -364,7 +360,7 @@ export function PostsOnlySkeleton({ count = 2 }) {
 
 export function ProfileSkeleton() {
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6 animate-contentReveal">
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 overflow-hidden">
         <div className="h-32 sm:h-40 w-full msgi-shimmer" />
         <div className="px-5 pb-6 -mt-12 space-y-4">

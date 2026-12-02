@@ -12,9 +12,26 @@ export default async function postsHandler(req, res) {
   if (req.method === 'POST' && req.path.match(/\/(?:post\/)?([^\/]+)\/like$/)) return likePost(req, res);
   if (req.method === 'POST' && req.path.match(/\/(?:post\/)?([^\/]+)\/comment$/)) return commentPost(req, res);
   if (req.method === 'DELETE' && req.path.match(/\/(?:post\/)?([^\/]+)$/)) return deletePost(req, res);
+  if (req.method === 'GET' && req.path.match(/\/user\/([^\/]+)\/count$/)) return getUserPostCount(req, res);
   if (req.method === 'GET' && req.path.match(/\/user\/([^\/]+)\/posts$/)) return getUserPosts(req, res);
   if (req.method === 'GET' && req.path.match(/\/(?:post\/)?([^\/]+)$/)) return getPostById(req, res);
   return res.status(404).json({ success: false, error: 'Post endpoint not found' });
+}
+
+async function getUserPostCount(req, res) {
+  try {
+    const match = req.path.match(/\/user\/([^\/]+)\/count$/);
+    const userId = match?.[1];
+    if (!userId || !/^[a-f\d]{24}$/i.test(userId)) {
+      return res.status(400).json({ success: false, error: 'Valid user ID is required' });
+    }
+
+    const count = await Post.countDocuments({ authorId: userId });
+    return res.json({ success: true, count });
+  } catch (err) {
+    console.error('User post count error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load post count' });
+  }
 }
 
 async function getFeed(req, res) {
@@ -120,6 +137,14 @@ async function createPost(req, res) {
     if (!author) return res.status(404).json({ success: false, error: 'Author not found' });
 
     const validCategories = ['update', 'event', 'opportunity', 'achievement'];
+    const resolvedCategory = validCategories.includes(category) ? category : 'update';
+    if (resolvedCategory === 'opportunity' && !['faculty', 'alumni', 'admin'].includes(author.role)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only Faculty, Alumni, or Admin can post opportunities.',
+      });
+    }
+
     const post = await Post.create({
       authorId: req.user.id,
       authorName: author.name,
@@ -128,7 +153,7 @@ async function createPost(req, res) {
       content: content.trim(),
       media: Array.isArray(media) ? media : [],
       visibility: visibility || 'public',
-      category: validCategories.includes(category) ? category : 'update',
+      category: resolvedCategory,
     });
 
     return res.status(201).json({ success: true, post });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import {
   Send,
@@ -19,6 +19,7 @@ import apiClient from '../utils/apiClient.js';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 import { ChatListSkeleton } from '../components/MsgiLoader.jsx';
 import { encryptText, decryptText, encryptMediaList, decryptMediaList } from '../utils/e2ee.js';
+import { useToast } from '../components/ToastContext.jsx';
 
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀', '🌟', '✨'];
 
@@ -32,6 +33,7 @@ function readFileAsDataUrl(file) {
 }
 
 export default function Messages({ user }) {
+  const { showToast } = useToast();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const targetUserId = searchParams.get('user');
@@ -103,7 +105,7 @@ export default function Messages({ user }) {
             setActiveConvId(existing._id);
           } else {
             apiClient
-              .post('/api/messages/conversation', { partnerId: targetUserId })
+              .post('/api/messages/conversations', { participantId: targetUserId })
               .then((res) => {
                 if (res.success && res.conversation) {
                   setConversations((prev) => [
@@ -111,25 +113,18 @@ export default function Messages({ user }) {
                     ...prev.filter((c) => c._id !== res.conversation._id),
                   ]);
                   setActiveConvId(res.conversation._id);
+                } else {
+                  showToast(res.error || 'Could not start this conversation.', 'error');
                 }
               })
-              .catch(() => {});
+              .catch((error) => showToast(error.data?.error || 'Could not start this conversation.', 'error'));
           }
         } else if (list.length > 0 && !activeConvId && window.innerWidth >= 768) {
           setActiveConvId(list[0]._id);
         }
       }
       if (connRes.status === 'fulfilled' && connRes.value?.success) {
-        const raw = connRes.value.connections || [];
-        const people = raw
-          .map((c) => {
-            const req = c.requesterId;
-            const rec = c.recipientId;
-            if (!req || !rec) return null;
-            return String(req._id || req) === String(currentUserId) ? rec : req;
-          })
-          .filter((p) => p && typeof p === 'object');
-        setConnections(people);
+        setConnections((connRes.value.connections || []).filter((person) => person && typeof person === 'object'));
       }
       if (dirRes.status === 'fulfilled' && dirRes.value?.success) {
         setDirectoryUsers(dirRes.value.users || []);
@@ -139,7 +134,7 @@ export default function Messages({ user }) {
     } finally {
       setLoading(false);
     }
-  }, [id, currentUserId, activeConvId]);
+  }, [id, currentUserId, activeConvId, showToast]);
 
   const loadMessages = useCallback(async (convId, shouldScroll = false) => {
     if (!convId) return;
@@ -197,9 +192,11 @@ export default function Messages({ user }) {
           return found ? prev : [res.conversation, ...prev];
         });
         setActiveConvId(res.conversation._id);
+      } else {
+        showToast(res.error || 'Could not start this conversation.', 'error');
       }
-    } catch (e) {
-      console.error('Start chat error', e);
+    } catch (error) {
+      showToast(error.data?.error || 'Could not start this conversation.', 'error');
     }
   };
 
@@ -219,9 +216,11 @@ export default function Messages({ user }) {
         setSelectedGroupMembers([]);
         setGroupMode(false);
         setShowNewChat(false);
+      } else {
+        showToast(res.error || 'Could not create this group conversation.', 'error');
       }
     } catch (err) {
-      console.error('Create group error', err);
+      showToast(err.data?.error || 'Could not create this group conversation.', 'error');
     }
   };
 
@@ -308,6 +307,22 @@ export default function Messages({ user }) {
     const matchesRole = roleFilter === 'all' || p?.role === roleFilter;
     return matchesSearch && matchesRole;
   });
+
+  const convItemRefs = useRef({});
+  const [activeBarStyle, setActiveBarStyle] = useState({ top: 0, height: 0, opacity: 0 });
+
+  useLayoutEffect(() => {
+    const el = activeConvId ? convItemRefs.current[activeConvId] : null;
+    if (el && !loading) {
+      setActiveBarStyle({
+        top: el.offsetTop + 8,
+        height: Math.max(24, el.offsetHeight - 16),
+        opacity: 1,
+      });
+    } else {
+      setActiveBarStyle((prev) => ({ ...prev, opacity: 0 }));
+    }
+  }, [activeConvId, filteredConversations.length, loading, roleFilter, searchQuery]);
 
   const activeThemeKey = activeConvObj?.isGroup ? 'group' : activePartner?.role || 'student';
   const ROLE_CHAT_THEMES = {
@@ -529,7 +544,18 @@ export default function Messages({ user }) {
           )}
 
           {/* Conversations + Connected People List */}
-          <div data-lenis-prevent className="flex-1 overflow-y-auto no-scrollbar divide-y divide-slate-100/80 dark:divide-slate-800/80">
+          <div data-lenis-prevent className="relative flex-1 overflow-y-auto no-scrollbar divide-y divide-slate-100/80 dark:divide-slate-800/80">
+            {!loading && (
+              <span
+                aria-hidden="true"
+                style={{
+                  top: `${activeBarStyle.top}px`,
+                  height: `${activeBarStyle.height}px`,
+                  opacity: activeBarStyle.opacity,
+                }}
+                className="pointer-events-none absolute left-0 z-10 w-1 rounded-r-full bg-[#387E89] dark:bg-amber-400 transition-[top,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              />
+            )}
             {loading ? (
               <ChatListSkeleton />
             ) : (
@@ -544,17 +570,15 @@ export default function Messages({ user }) {
                   return (
                     <button
                       key={conv._id}
+                      ref={(el) => { convItemRefs.current[conv._id] = el; }}
                       type="button"
                       onClick={() => setActiveConvId(conv._id)}
-                      className={`relative w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${
+                      className={`relative w-full flex items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ${
                         isActive
                           ? 'bg-slate-100/90 dark:bg-slate-800'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                       }`}
                     >
-                      {isActive && (
-                        <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#0c2342] dark:bg-amber-400" />
-                      )}
                       {p?.profilePhoto ? (
                         <img
                           src={p.profilePhoto}

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   UserPlus,
@@ -9,62 +9,120 @@ import {
   Check,
   X,
   MapPin,
+  Building,
+  GraduationCap,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
 import WorldNetworkMap from '../components/WorldNetworkMap.jsx';
 import { DirectorySkeleton } from '../components/MsgiLoader.jsx';
+import { MsgiSelect, DEPARTMENT_OPTIONS } from '../components/MsgiSelect.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 
+const communityMemoryCache = new Map();
+
+function readCommunityCache(userId) {
+  if (!userId) return null;
+  if (communityMemoryCache.has(userId)) return communityMemoryCache.get(userId);
+  try {
+    const raw = sessionStorage.getItem(`msgione_community_swr_${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    communityMemoryCache.set(userId, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCommunityCache(userId, data) {
+  if (!userId) return;
+  communityMemoryCache.set(userId, data);
+  try {
+    sessionStorage.setItem(`msgione_community_swr_${userId}`, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export default function Connections({ user }) {
+  const userId = user?.id || user?._id || 'anon';
+  const initialCache = (!new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('q'))
+    ? readCommunityCache(userId)
+    : null;
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();
-  const currentUserId = user?.id || user?._id;
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchParams.get('q') || '');
   const [roleFilter, setRoleFilter] = useState('all');
   const [batchFilter, setBatchFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
-  const [results, setResults] = useState([]);
-  const [pending, setPending] = useState([]);
-  const [myConnections, setMyConnections] = useState([]);
+  const [results, setResults] = useState(() => initialCache?.results || []);
+  const [pending, setPending] = useState(() => initialCache?.pending || []);
+  const [myConnections, setMyConnections] = useState(() => initialCache?.myConnections || []);
   const [sentRequests, setSentRequests] = useState({});
   const [tab, setTab] = useState('discover');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCache);
+  const [loadError, setLoadError] = useState(false);
 
   const loadAll = useCallback(async (searchText = '') => {
-    setLoading(true);
+    const trimmed = searchText.trim();
+    const cached = !trimmed ? readCommunityCache(userId) : null;
+    if (cached) {
+      setResults(cached.results || []);
+      setPending(cached.pending || []);
+      setMyConnections(cached.myConnections || []);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setLoadError(false);
     try {
       const qs = new URLSearchParams({ limit: '50' });
-      if (searchText.trim()) qs.set('q', searchText.trim());
+      if (trimmed) qs.set('q', trimmed);
       const [uRes, pRes, cRes] = await Promise.allSettled([
-        apiClient.get(`/api/users/search?${qs.toString()}`, { cache: false }),
-        apiClient.get('/api/connections/pending', { cache: false }),
-        apiClient.get('/api/connections/my', { cache: false }),
+        apiClient.get(`/api/users/search?${qs.toString()}`),
+        apiClient.get('/api/connections/pending'),
+        apiClient.get('/api/connections/my'),
       ]);
-      if (uRes.status === 'fulfilled' && uRes.value?.success) {
-        setResults(uRes.value.users || []);
+      let failed = false;
+      const nextResults = uRes.status === 'fulfilled' && uRes.value?.success ? uRes.value.users || [] : null;
+      const nextPending = pRes.status === 'fulfilled' && pRes.value?.success
+        ? pRes.value.pending || pRes.value.requests || pRes.value.connections || []
+        : null;
+      const nextConns = cRes.status === 'fulfilled' && cRes.value?.success ? cRes.value.connections || [] : null;
+
+      if (nextResults) setResults(nextResults); else failed = true;
+      if (nextPending) setPending(nextPending); else failed = true;
+      if (nextConns) setMyConnections(nextConns); else failed = true;
+
+      if (!trimmed && nextResults && nextPending && nextConns) {
+        writeCommunityCache(userId, {
+          results: nextResults,
+          pending: nextPending,
+          myConnections: nextConns,
+        });
       }
-      if (pRes.status === 'fulfilled' && pRes.value?.success) {
-        setPending(pRes.value.requests || pRes.value.connections || []);
-      }
-      if (cRes.status === 'fulfilled' && cRes.value?.success) {
-        setMyConnections(cRes.value.connections || []);
-      }
+      setLoadError(failed);
     } catch (e) {
       console.error('Network load error', e);
+      if (!cached) setLoadError(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
-    loadAll('');
-  }, [loadAll]);
+    const initialQuery = searchParams.get('q') || '';
+    setQuery(initialQuery);
+    loadAll(initialQuery);
+  }, [loadAll, searchParams]);
 
   const handleSearch = (e) => {
     e.preventDefault();
-    loadAll(query);
+    const searchText = query.trim();
+    setSearchParams(searchText ? { q: searchText } : {});
   };
 
   const handleConnect = async (recipientId) => {
@@ -77,9 +135,13 @@ export default function Connections({ user }) {
           prev.map((u) => (u._id === recipientId ? { ...u, connectionStatus: 'pending' } : u))
         );
         showToast('Connection request sent!');
+      } else {
+        setSentRequests((prev) => ({ ...prev, [recipientId]: 'error' }));
+        showToast(res.error || 'Could not send connection request.', 'error');
       }
-    } catch {
+    } catch (error) {
       setSentRequests((prev) => ({ ...prev, [recipientId]: 'error' }));
+      showToast(error.data?.error || 'Could not send connection request.', 'error');
     }
   };
 
@@ -88,23 +150,16 @@ export default function Connections({ user }) {
       const res = await apiClient.post(`/api/connections/connection/${connectionId}/respond`, { action });
       if (res.success) {
         loadAll(query);
+      } else {
+        showToast(res.error || 'Could not update this request.', 'error');
       }
-    } catch {
-      // ignore
+    } catch (error) {
+      showToast(error.data?.error || 'Could not update this request.', 'error');
     }
   };
 
-  const handleMessage = async (partnerId) => {
-    try {
-      const res = await apiClient.post('/api/messages/conversations', { participantId: partnerId });
-      if (res.success && res.conversation?._id) {
-        navigate(`/messages/${res.conversation._id}`);
-      } else {
-        navigate('/messages');
-      }
-    } catch {
-      navigate('/messages');
-    }
+  const handleMessage = (partnerId) => {
+    navigate(`/messages?user=${encodeURIComponent(partnerId)}`);
   };
 
   const getInitials = (name) =>
@@ -132,17 +187,36 @@ export default function Connections({ user }) {
     return matchesRole && matchesBatch && matchesDept && matchesSearch;
   });
 
-  const connectedPeople = myConnections
-    .map((c) => {
-      const req = c.requesterId;
-      const rec = c.recipientId;
-      if (!req || !rec) return null;
-      return String(req._id || req) === String(currentUserId) ? rec : req;
-    })
-    .filter((p) => p && typeof p === 'object');
+  const connectedPeople = myConnections.filter((person) => person && typeof person === 'object');
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#387E89]">MSGI ONE · MSEC</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#26363A] dark:text-white">Campus community</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Find people, manage requests, and grow your network.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2">
+            <p className="text-sm font-bold text-[#26363A] dark:text-white">{connectedPeople.length}</p>
+            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Connections</p>
+          </div>
+          <div className="rounded-xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2">
+            <p className="text-sm font-bold text-[#26363A] dark:text-white">{pending.length}</p>
+            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Requests</p>
+          </div>
+        </div>
+      </div>
+      {loadError && (
+        <GlassPanel padding="p-3.5 flex items-center justify-between gap-3">
+          <p className="text-xs text-slate-600 dark:text-slate-300">Some community information could not be loaded.</p>
+          <button type="button" onClick={() => loadAll(query)} className="text-xs font-bold text-[#2D6D76] dark:text-[#66C7C0]">
+            Retry
+          </button>
+        </GlassPanel>
+      )}
+
       {/* Interactive Global Network Map */}
       <WorldNetworkMap
         currentUser={user}
@@ -226,28 +300,33 @@ export default function Connections({ user }) {
             />
           </div>
           <div className="grid grid-cols-2 sm:flex items-center gap-2">
-            <select
-              value={batchFilter}
-              onChange={(e) => setBatchFilter(e.target.value)}
-              aria-label="Filter by batch"
-              className="w-full sm:w-auto rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none"
-            >
-              <option value="all">All Batches</option>
-              {availableBatches.map((b) => (
-                <option key={b} value={b}>Batch {b}</option>
-              ))}
-            </select>
-            <select
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              aria-label="Filter by department"
-              className="w-full sm:w-auto rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none"
-            >
-              <option value="all">All Depts</option>
-              {availableDepts.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
+            <div className="w-full sm:w-36">
+              <MsgiSelect
+                compact
+                value={batchFilter}
+                onChange={setBatchFilter}
+                icon={GraduationCap}
+                options={[
+                  { value: 'all', label: 'All Batches' },
+                  ...availableBatches.map((b) => ({ value: b, label: `Batch ${b}` })),
+                ]}
+              />
+            </div>
+            <div className="w-full sm:w-48">
+              <MsgiSelect
+                compact
+                value={deptFilter}
+                onChange={setDeptFilter}
+                icon={Building}
+                options={[
+                  { value: 'all', label: 'All Depts' },
+                  ...DEPARTMENT_OPTIONS,
+                  ...availableDepts
+                    .filter((d) => !DEPARTMENT_OPTIONS.some((opt) => opt.value === d))
+                    .map((d) => ({ value: d, label: d })),
+                ]}
+              />
+            </div>
             <button type="submit" className="hidden sm:inline-flex btn-royal text-white px-5 py-2.5 text-xs font-bold">
               Search
             </button>
@@ -292,7 +371,7 @@ export default function Connections({ user }) {
               return (
                 <div
                   key={person._id}
-                  className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all p-5 flex flex-col"
+                  className="network-directory-card relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-5 flex flex-col"
                 >
                   <div className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] ${roleAccent.hairline}`} />
 
@@ -303,17 +382,17 @@ export default function Connections({ user }) {
                           <img
                             src={person.profilePhoto}
                             alt={person.name}
-                            className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow-sm"
+                            className="network-directory-card__avatar w-12 h-12 rounded-2xl object-cover border-2 border-white shadow-sm"
                           />
                         ) : (
-                          <div className={`w-12 h-12 rounded-2xl font-bold text-sm flex items-center justify-center shadow-sm ${roleAccent.avatar}`}>
+                          <div className={`network-directory-card__avatar w-12 h-12 rounded-2xl font-bold text-sm flex items-center justify-center shadow-sm ${roleAccent.avatar}`}>
                             {getInitials(person.name)}
                           </div>
                         )}
                       </Link>
                       <div className="min-w-0">
                         <Link to={`/profile/${person._id}`} className="group">
-                          <h3 className="font-bold text-sm sm:text-base text-[#0c2342] dark:text-white group-hover:underline truncate">
+                          <h3 className="network-directory-card__name font-bold text-sm sm:text-base text-[#0c2342] dark:text-white truncate">
                             {person.name}
                           </h3>
                         </Link>
@@ -407,13 +486,13 @@ export default function Connections({ user }) {
             {pending.map((req) => {
               const sender = req.requesterId;
               return (
-                <GlassPanel key={req._id} padding="p-4 flex items-center justify-between gap-3">
+                <GlassPanel key={req._id} className="network-directory-card" padding="p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                    <div className="network-directory-card__avatar w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
                       {getInitials(sender?.name)}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{sender?.name}</p>
+                      <p className="network-directory-card__name text-sm font-bold text-slate-900 dark:text-white truncate">{sender?.name}</p>
                       <p className="text-xs text-slate-500 truncate">
                         {getRoleLabel(sender?.role)} {sender?.department ? `· ${sender.department}` : ''}
                       </p>
@@ -451,13 +530,13 @@ export default function Connections({ user }) {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {connectedPeople.map((person) => (
-              <GlassPanel key={person._id} padding="p-4 flex items-center justify-between gap-3">
+              <GlassPanel key={person._id} className="network-directory-card" padding="p-4 flex items-center justify-between gap-3">
                 <Link to={`/profile/${person._id}`} className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                  <div className="network-directory-card__avatar w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
                     {getInitials(person.name)}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{person.name}</p>
+                    <p className="network-directory-card__name text-sm font-bold text-slate-900 dark:text-white truncate">{person.name}</p>
                     <p className="text-xs text-slate-500 truncate">
                       {getRoleLabel(person.role)} {person.department ? `· ${person.department}` : ''}
                     </p>

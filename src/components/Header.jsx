@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef } from 'react';
-import { Bell, Plus, ChevronDown, Home, Users, MessageSquare, Briefcase, Search } from 'lucide-react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { Bell, Plus, ChevronDown, Home, Users, MessageSquare, Rocket, Search } from 'lucide-react';
 import BrandIdentity from './BrandIdentity.jsx';
 import AccountSettingsPopover from './AccountSettingsPopover.jsx';
 import NotificationsPopover from './NotificationsPopover.jsx';
@@ -79,7 +79,7 @@ export default function Header({ user, onLogout }) {
   const handleSearch = (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    navigate('/connections');
+    navigate(`/connections?q=${encodeURIComponent(searchQuery.trim())}`);
   };
 
   const handleMobileCompose = () => {
@@ -95,12 +95,46 @@ export default function Header({ user, onLogout }) {
   const initials = (currentUser?.name || currentUser?.email || 'U').split(' ').map(n => n[0]).join('').toUpperCase() || 'U';
 
   const isHomeActive = location.pathname === '/dashboard' || location.pathname === '/feed' || location.pathname === '/';
+  const isCommunityActive = location.pathname === '/connections';
+  const isLaunchpadActive = location.pathname === '/launchpad' || location.pathname === '/jobs';
+  const isChatsActive = location.pathname.startsWith('/messages');
+
+  const activeNavId = isHomeActive
+    ? 'home'
+    : isCommunityActive
+    ? 'community'
+    : isLaunchpadActive
+    ? 'launchpad'
+    : isChatsActive
+    ? 'chats'
+    : null;
+
+  const navItemRefs = useRef({});
+  const [pillStyle, setPillStyle] = useState({ left: 0, width: 0, opacity: 0 });
+
+  useLayoutEffect(() => {
+    const updatePill = () => {
+      const el = activeNavId ? navItemRefs.current[activeNavId] : null;
+      if (el) {
+        setPillStyle({
+          left: el.offsetLeft,
+          width: el.offsetWidth,
+          opacity: 1,
+        });
+      } else {
+        setPillStyle((prev) => ({ ...prev, opacity: 0 }));
+      }
+    };
+    updatePill();
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [activeNavId]);
 
   const navLinkClass = (active) =>
-    `inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
+    `relative z-10 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors duration-200 ${
       active
-        ? 'bg-[#387E89] text-white shadow-sm'
-        : 'text-[#26363A] dark:text-slate-300 hover:text-[#387E89] dark:hover:text-white hover:bg-white dark:hover:bg-slate-700/60'
+        ? 'text-white'
+        : 'text-[#26363A] dark:text-slate-300 hover:text-[#387E89] dark:hover:text-white'
     }`;
 
   return (
@@ -118,19 +152,44 @@ export default function Header({ user, onLogout }) {
 
           {!isAuthPage && currentUser && (
             <nav
-              className="hidden lg:flex items-center gap-1 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 p-1 border border-[#E5EAE7] dark:border-slate-700/70"
+              className="relative hidden lg:flex items-center gap-1 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 p-1 border border-[#E5EAE7] dark:border-slate-700/70"
               aria-label="Primary navigation"
             >
-              <Link to="/dashboard" className={navLinkClass(isHomeActive)}>
+              <span
+                aria-hidden="true"
+                style={{
+                  left: `${pillStyle.left}px`,
+                  width: `${pillStyle.width}px`,
+                  opacity: pillStyle.opacity,
+                }}
+                className="pointer-events-none absolute top-1 bottom-1 rounded-xl bg-[#387E89] shadow-sm transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              />
+              <Link
+                ref={(el) => { navItemRefs.current.home = el; }}
+                to="/dashboard"
+                className={navLinkClass(isHomeActive)}
+              >
                 <Home className="h-3.5 w-3.5" /> Home
               </Link>
-              <Link to="/connections" className={navLinkClass(location.pathname === '/connections')}>
+              <Link
+                ref={(el) => { navItemRefs.current.community = el; }}
+                to="/connections"
+                className={navLinkClass(isCommunityActive)}
+              >
                 <Users className="h-3.5 w-3.5" /> Community
               </Link>
-              <Link to="/jobs" className={navLinkClass(location.pathname === '/jobs')}>
-                <Briefcase className="h-3.5 w-3.5" /> Jobs
+              <Link
+                ref={(el) => { navItemRefs.current.launchpad = el; }}
+                to="/launchpad"
+                className={navLinkClass(isLaunchpadActive)}
+              >
+                <Rocket className="h-3.5 w-3.5" /> Launchpad
               </Link>
-              <Link to="/messages" className={navLinkClass(location.pathname.startsWith('/messages'))}>
+              <Link
+                ref={(el) => { navItemRefs.current.chats = el; }}
+                to="/messages"
+                className={navLinkClass(isChatsActive)}
+              >
                 <MessageSquare className="h-3.5 w-3.5" /> Chats
               </Link>
             </nav>

@@ -21,6 +21,35 @@
   .premium-card {
     @apply bg-white dark:bg-slate-900 rounded-3xl border border-[#E5EAE7] dark:border-slate-800 shadow-sm transition-all duration-300 hover:shadow-md;
   }
+  .network-directory-card {
+    box-shadow: 0 1px 2px rgba(38, 54, 58, 0.04), 0 6px 16px rgba(38, 54, 58, 0.04);
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 240ms ease, box-shadow 240ms ease;
+  }
+  .network-directory-card:hover,
+  .network-directory-card:focus-within {
+    border-color: rgba(56, 126, 137, 0.42);
+    box-shadow: 0 16px 34px rgba(38, 54, 58, 0.1), 0 4px 12px rgba(56, 126, 137, 0.09);
+    transform: translateY(-3px);
+  }
+  .network-directory-card__avatar {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+  }
+  .network-directory-card:hover .network-directory-card__avatar,
+  .network-directory-card:focus-within .network-directory-card__avatar {
+    box-shadow: 0 6px 16px rgba(56, 126, 137, 0.18);
+    transform: scale(1.04);
+  }
+  .network-directory-card__name {
+    transition: color 180ms ease;
+  }
+  .network-directory-card:hover .network-directory-card__name,
+  .network-directory-card:focus-within .network-directory-card__name {
+    color: #2D6D76;
+  }
+  .dark .network-directory-card:hover .network-directory-card__name,
+  .dark .network-directory-card:focus-within .network-directory-card__name {
+    color: #66C7C0;
+  }
   .glass-panel {
     @apply bg-white dark:bg-slate-900 rounded-2xl border border-[#E5EAE7] dark:border-slate-800 shadow-sm;
   }
@@ -120,8 +149,22 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wave-text,
-  .wave-text-brand {
+  .wave-text-brand,
+  .network-directory-card,
+  .network-directory-card__avatar,
+  .network-directory-card__name {
     animation: none;
+    transition: none;
+  }
+
+  .network-directory-card:hover,
+  .network-directory-card:focus-within {
+    transform: none;
+  }
+
+  .network-directory-card:hover .network-directory-card__avatar,
+  .network-directory-card:focus-within .network-directory-card__avatar {
+    transform: none;
   }
 }
 
@@ -140,9 +183,14 @@
 }
 
 .msgi-shimmer {
-  background: linear-gradient(90deg, #eff2f0 25%, #e3eae6 50%, #eff2f0 75%);
+  background: linear-gradient(90deg, #f1f5f3 20%, #e5eeea 50%, #f1f5f3 80%);
   background-size: 200% 100%;
-  animation: msgi-shimmer-sweep 1.4s ease-in-out infinite;
+  animation: msgi-shimmer-sweep 1.35s ease-in-out infinite;
+}
+
+.dark .msgi-shimmer {
+  background: linear-gradient(90deg, #1e293b 20%, #2b394e 50%, #1e293b 80%);
+  background-size: 200% 100%;
 }
 
 .msgi-loader-dots {
@@ -198,6 +246,60 @@
   }
 }
 
+@keyframes pageSlideForward {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageSlideBackward {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .animate-pageEnter {
   animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pageSlideForward {
+  animation: pageSlideForward 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pageSlideBackward {
+  animation: pageSlideBackward 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes contentReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-contentReveal {
+  animation: contentReveal 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pageEnter,
+  .animate-pageSlideForward,
+  .animate-pageSlideBackward,
+  .animate-contentReveal {
+    animation: none;
+  }
 }

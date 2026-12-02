@@ -1,5 +1,10 @@
+import mongoose from 'mongoose';
+import { LRUCache } from 'lru-cache';
 import { Conversation, Message, User, Notification, Connection } from '../models.js';
-import { toAvatarUrl } from './mediaHelper.js';
+import { fetchUserMediaProfiles, toAvatarUrl } from './mediaHelper.js';
+
+const badgeCache = new LRUCache({ max: 500, ttl: 12 * 1000 });
+const birthdayCountCache = new LRUCache({ max: 10, ttl: 5 * 60 * 1000 });
 
 export default async function messagesHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/unread-count')) return getUnreadBadges(req, res);
@@ -16,32 +21,59 @@ async function getConversations(req, res) {
       participants: req.user.id,
     }).sort({ lastMessageAt: -1 }).lean();
 
-    const enriched = await Promise.all(conversations.map(async (conv) => {
-      const partnerIds = conv.participants.filter(id => id.toString() !== req.user.id);
-      const partners = await User.find({ _id: { $in: partnerIds } })
-        .select('name role profilePhoto department batch updatedAt').lean();
-      const sanitizedPartners = partners.map((p) => ({
-        ...p,
-        profilePhoto: toAvatarUrl(p._id, p.profilePhoto, p.updatedAt),
-      }));
-      const lastMsg = await Message.findOne({ conversationId: conv._id }).sort({ createdAt: -1 }).lean();
-      const unreadCount = await Message.countDocuments({
-        conversationId: conv._id,
-        senderId: { $ne: req.user.id },
-        readBy: { $ne: req.user.id },
+    if (conversations.length === 0) {
+      return res.json({ success: true, conversations: [] });
+    }
+
+    const convIds = conversations.map((c) => c._id);
+    const allPartnerIds = [];
+    conversations.forEach((conv) => {
+      conv.participants.forEach((id) => {
+        if (String(id) !== req.user.id) allPartnerIds.push(id);
       });
+    });
+
+    const userObjId = new mongoose.Types.ObjectId(req.user.id);
+    const [partnerMap, unreadAgg, lastMsgAgg] = await Promise.all([
+      fetchUserMediaProfiles(allPartnerIds),
+      Message.aggregate([
+        {
+          $match: {
+            conversationId: { $in: convIds },
+            senderId: { $ne: userObjId },
+            readBy: { $ne: userObjId },
+          },
+        },
+        { $group: { _id: '$conversationId', count: { $sum: 1 } } },
+      ]),
+      Message.aggregate([
+        { $match: { conversationId: { $in: convIds } } },
+        { $sort: { createdAt: -1 } },
+        { $group: { _id: '$conversationId', doc: { $first: '$$ROOT' } } },
+      ]),
+    ]);
+
+    const unreadMap = new Map(unreadAgg.map((r) => [String(r._id), r.count]));
+    const lastMsgMap = new Map(lastMsgAgg.map((r) => [String(r._id), r.doc]));
+
+    const enriched = conversations.map((conv) => {
+      const partners = conv.participants
+        .filter((id) => String(id) !== req.user.id)
+        .map((id) => partnerMap.get(String(id)))
+        .filter(Boolean);
+      const lastMsg = lastMsgMap.get(String(conv._id)) || null;
       return {
         ...conv,
-        partners: sanitizedPartners,
+        partners,
         lastMessage: lastMsg
           ? {
               ...lastMsg,
               senderPhoto: toAvatarUrl(lastMsg.senderId, lastMsg.senderPhoto, lastMsg.createdAt),
             }
           : null,
-        unreadCount,
+        unreadCount: unreadMap.get(String(conv._id)) || 0,
       };
-    }));
+    });
 
     return res.json({ success: true, conversations: enriched });
   } catch (err) {
@@ -139,14 +171,17 @@ async function getMessages(req, res) {
       .lean();
 
     // Mark incoming messages in this conversation as read by the viewer
-    await Message.updateMany(
-      { conversationId, senderId: { $ne: req.user.id }, readBy: { $ne: req.user.id } },
-      { $addToSet: { readBy: req.user.id } }
-    );
-    await Notification.updateMany(
-      { userId: req.user.id, type: 'message', url: `/messages/${conversationId}`, read: false },
-      { read: true }
-    );
+    await Promise.all([
+      Message.updateMany(
+        { conversationId, senderId: { $ne: req.user.id }, readBy: { $ne: req.user.id } },
+        { $addToSet: { readBy: req.user.id } }
+      ),
+      Notification.updateMany(
+        { userId: req.user.id, type: 'message', url: `/messages/${conversationId}`, read: false },
+        { read: true }
+      ),
+    ]);
+    badgeCache.delete(req.user.id);
 
     const sanitizedMessages = messages.map((message) => ({
       ...message,
@@ -188,8 +223,10 @@ async function sendMessage(req, res) {
     conversation.lastMessageAt = new Date();
     await conversation.save();
 
-    // Notify other participants
+    // Notify other participants & invalidate badge cache
     const otherParticipants = conversation.participants.filter(id => id.toString() !== req.user.id);
+    badgeCache.delete(req.user.id);
+    otherParticipants.forEach((pid) => badgeCache.delete(String(pid)));
     await Promise.all(otherParticipants.map(async (pid) => {
       const participant = await User.findById(pid).select('email').lean();
       if (!participant) return;
@@ -213,40 +250,53 @@ async function sendMessage(req, res) {
 async function getUnreadBadges(req, res) {
   try {
     const userId = req.user.id;
-    const convs = await Conversation.find({ participants: userId }).select('_id').lean();
-    const convIds = convs.map((c) => c._id);
+    const cached = badgeCache.get(userId);
+    if (cached) {
+      return res.json({ success: true, ...cached });
+    }
 
     const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const [unreadMessages, pendingRequests, birthdayCounts] = await Promise.all([
+    let birthdaysToday = birthdayCountCache.get(todayKey);
+
+    const [convs, pendingRequests, computedBirthdays] = await Promise.all([
+      Conversation.find({ participants: userId }).select('_id').lean(),
+      Connection.countDocuments({ recipientId: userId, status: 'pending' }),
+      birthdaysToday !== undefined
+        ? Promise.resolve(birthdaysToday)
+        : User.aggregate([
+            { $match: { isActive: true, dateOfBirth: { $ne: null } } },
+            {
+              $project: {
+                month: { $month: { date: '$dateOfBirth', timezone: timeZone } },
+                day: { $dayOfMonth: { date: '$dateOfBirth', timezone: timeZone } },
+              },
+            },
+            { $match: { month: now.getMonth() + 1, day: now.getDate() } },
+            { $count: 'count' },
+          ]).then((rows) => {
+            const count = rows[0]?.count || 0;
+            birthdayCountCache.set(todayKey, count);
+            return count;
+          }),
+    ]);
+
+    birthdaysToday = computedBirthdays;
+    const convIds = convs.map((c) => c._id);
+    const unreadMessages =
       convIds.length > 0
-        ? Message.countDocuments({
+        ? await Message.countDocuments({
             conversationId: { $in: convIds },
             senderId: { $ne: userId },
             readBy: { $ne: userId },
           })
-        : Promise.resolve(0),
-      Connection.countDocuments({ recipientId: userId, status: 'pending' }),
-      User.aggregate([
-        { $match: { isActive: true, dateOfBirth: { $ne: null } } },
-        {
-          $project: {
-            month: { $month: { date: '$dateOfBirth', timezone: timeZone } },
-            day: { $dayOfMonth: { date: '$dateOfBirth', timezone: timeZone } },
-          },
-        },
-        { $match: { month: now.getMonth() + 1, day: now.getDate() } },
-        { $count: 'count' },
-      ]),
-    ]);
-    const birthdaysToday = birthdayCounts[0]?.count || 0;
+        : 0;
 
-    return res.json({
-      success: true,
-      unreadMessages,
-      pendingRequests,
-      birthdaysToday,
-    });
+    const payload = { unreadMessages, pendingRequests, birthdaysToday };
+    badgeCache.set(userId, payload);
+
+    return res.json({ success: true, ...payload });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load unread counts' });
   }

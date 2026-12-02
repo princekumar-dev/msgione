@@ -2,8 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users,
-  MessageSquare,
-  Cake,
   Plus,
   UserPlus,
   Check,
@@ -14,6 +12,7 @@ import {
   Megaphone,
   Award,
   Calendar,
+  Clock,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
@@ -37,8 +36,6 @@ const FEED_TABS = [
 export default function Dashboard({ user }) {
   const [profile, setProfile] = useState(user);
   const [posts, setPosts] = useState([]);
-  const [connectionsCount, setConnectionsCount] = useState(0);
-  const [todaysBirthdays, setTodaysBirthdays] = useState([]);
   const [suggestedUsers, setSuggestedUsers] = useState([]);
   const [stories, setStories] = useState([]);
   const [viewedStoryIds, setViewedStoryIds] = useState({});
@@ -46,25 +43,15 @@ export default function Dashboard({ user }) {
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerConfig, setComposerConfig] = useState({ mode: 'post', category: 'update', content: '' });
   const [sentRequests, setSentRequests] = useState({});
-  const [wishedIds, setWishedIds] = useState({});
-
-  const handleWishBirthday = async (targetUserId) => {
-    if (!targetUserId || wishedIds[targetUserId]) return;
-    setWishedIds((prev) => ({ ...prev, [targetUserId]: 'sending' }));
-    try {
-      const res = await apiClient.post(`/api/birthday/wish/${targetUserId}`);
-      if (res?.success) {
-        setWishedIds((prev) => ({ ...prev, [targetUserId]: 'wished' }));
-      } else {
-        setWishedIds((prev) => ({ ...prev, [targetUserId]: false }));
-      }
-    } catch {
-      setWishedIds((prev) => ({ ...prev, [targetUserId]: false }));
-    }
-  };
   const [activeTab, setActiveTab] = useState('all');
   const [loading, setLoading] = useState(true);
   const [feedLoading, startFeedLoading, finishFeedLoading] = useMinimumLoaderTime(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const iv = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(iv);
+  }, []);
 
   const openComposer = (mode = 'post', category = 'update', content = '') => {
     setComposerConfig({ mode, category, content });
@@ -97,17 +84,13 @@ export default function Dashboard({ user }) {
     let mounted = true;
     const init = async () => {
       try {
-        const [uRes, cRes, bRes, sRes, stRes] = await Promise.allSettled([
+        const [uRes, sRes, stRes] = await Promise.allSettled([
           apiClient.get('/api/users/me'),
-          apiClient.get('/api/connections/my'),
-          apiClient.get('/api/birthday/today'),
           apiClient.get('/api/users/search?limit=6'),
           apiClient.get('/api/stories', { cache: false }),
         ]);
         if (!mounted) return;
         if (uRes.status === 'fulfilled' && uRes.value?.user) setProfile(uRes.value.user);
-        if (cRes.status === 'fulfilled') setConnectionsCount(cRes.value.connections?.length || 0);
-        if (bRes.status === 'fulfilled') setTodaysBirthdays(bRes.value.birthdays || []);
         if (sRes.status === 'fulfilled') {
           const list = (sRes.value.users || []).filter((u) => !u.connectionStatus);
           setSuggestedUsers(list.slice(0, 5));
@@ -171,42 +154,42 @@ export default function Dashboard({ user }) {
   const roleActions =
     userRole === 'faculty'
       ? [
-          {
-            label: 'Post Research / Lab Opening',
-            icon: FlaskConical,
-            color: 'text-violet-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'opportunity',
-                '🔬 Research / Lab Opening:\nLooking for motivated students to join our project on...'
-              ),
-          },
-          {
-            label: 'Announce Dept Seminar / Event',
-            icon: Megaphone,
-            color: 'text-sky-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'event',
-                '📢 Department Seminar / Workshop:\nTopic: \nDate & Venue: '
-              ),
-          },
-          {
-            label: 'Celebrate Student Achievement',
-            icon: Award,
-            color: 'text-emerald-600',
-            onClick: () =>
-              openComposer(
-                'post',
-                'achievement',
-                '🏆 Proud to recognize our students for...'
-              ),
-          },
-        ]
+        {
+          label: 'Post Research / Lab Opening',
+          icon: FlaskConical,
+          color: 'text-violet-600',
+          onClick: () =>
+            openComposer(
+              'post',
+              'opportunity',
+              '🔬 Research / Lab Opening:\nLooking for motivated students to join our project on...'
+            ),
+        },
+        {
+          label: 'Announce Dept Seminar / Event',
+          icon: Megaphone,
+          color: 'text-sky-600',
+          onClick: () =>
+            openComposer(
+              'post',
+              'event',
+              '📢 Department Seminar / Workshop:\nTopic: \nDate & Venue: '
+            ),
+        },
+        {
+          label: 'Celebrate Student Achievement',
+          icon: Award,
+          color: 'text-emerald-600',
+          onClick: () =>
+            openComposer(
+              'post',
+              'achievement',
+              '🏆 Proud to recognize our students for...'
+            ),
+        },
+      ]
       : userRole === 'alumni'
-      ? [
+        ? [
           {
             label: 'Post Job / Internship Referral',
             icon: Briefcase,
@@ -241,7 +224,7 @@ export default function Dashboard({ user }) {
               ),
           },
         ]
-      : [
+        : [
           {
             label: 'Share Project / Achievement',
             icon: Award,
@@ -302,106 +285,111 @@ export default function Dashboard({ user }) {
     );
   }
 
-  const hour = new Date().getHours();
+  const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const dayLabel = now.toLocaleDateString('en-US', { weekday: 'long' });
+  const dateLabel = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const timeLabel = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
-      {/* MSGI ONE Clean Campus Command Hero (Desktop & Tablet) */}
-      <section className="hidden md:block relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 shadow-sm p-4 sm:p-6">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-[#387E89]" />
-
-        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* MSGI ONE Campus Welcome */}
+      <section className="hidden md:block rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 shadow-sm p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <Link to="/profile/self" className="flex-shrink-0">
               {currentUser?.profilePhoto ? (
                 <img
                   src={currentUser.profilePhoto}
                   alt={currentUser.name}
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-[#E5EAE7]"
+                  className="w-14 h-14 rounded-2xl object-cover border border-[#E5EAE7] shadow-sm"
                 />
               ) : (
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#387E89] text-white font-black text-base flex items-center justify-center shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-[#387E89] text-white font-black text-base flex items-center justify-center shadow-sm">
                   {initials}
                 </div>
               )}
             </Link>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[11px] font-black uppercase tracking-wider text-[#387E89]">
-                  MSGI ONE · MSEC Campus Hub
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#387E89]">
+                  Your campus, connected
                 </p>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getRoleColor(currentUser?.role)}`}>
                   {getRoleLabel(currentUser?.role || 'student')}
                 </span>
               </div>
-              <h1 className="text-lg sm:text-xl font-black tracking-tight text-[#26363A] dark:text-white truncate mt-0.5">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#26363A] dark:text-white truncate mt-0.5">
                 {greeting}, {currentUser?.name || 'Campus Member'}
               </h1>
               {(currentUser?.department || currentUser?.batch) && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   {[currentUser.department, currentUser.batch].filter(Boolean).join(' · ')}
                 </p>
               )}
             </div>
           </div>
+          <div className="relative overflow-hidden inline-flex items-center gap-3 rounded-2xl backdrop-blur-xl bg-white/65 dark:bg-slate-800/60 border border-white/90 dark:border-slate-700/70 shadow-[0_8px_28px_rgba(56,126,137,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] px-3.5 py-2.5 flex-shrink-0">
+            <span className="pointer-events-none absolute -top-6 -left-6 w-20 h-20 rounded-full bg-[#66C7C0]/30 blur-xl" />
+            <span className="pointer-events-none absolute -bottom-6 -right-6 w-20 h-20 rounded-full bg-[#F1A78C]/35 blur-xl" />
 
-          {/* Frosted Glass Snapshot Tiles */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5 flex-shrink-0">
-            <Link
-              to="/connections"
-              className="rounded-2xl bg-white/75 dark:bg-slate-800/70 hover:bg-white border border-slate-200/80 dark:border-slate-700 px-3 sm:px-4 py-2 text-center shadow-sm transition-all"
-            >
-              <p className="text-base sm:text-lg font-black text-[#0c2342] dark:text-white">{connectionsCount}</p>
-              <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Connections</p>
-            </Link>
-            <a
-              href="#campus-wall"
-              className="rounded-2xl bg-white/75 dark:bg-slate-800/70 hover:bg-white border border-slate-200/80 dark:border-slate-700 px-3 sm:px-4 py-2 text-center shadow-sm transition-all"
-            >
-              <p className="text-base sm:text-lg font-black text-[#0c2342] dark:text-white">{posts.length}</p>
-              <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Updates</p>
-            </a>
-            <Link
-              to="/birthday"
-              className="rounded-2xl bg-amber-50/85 dark:bg-amber-950/30 hover:bg-amber-50 border border-amber-200/80 dark:border-amber-800/40 px-3 sm:px-4 py-2 text-center shadow-sm transition-all"
-            >
-              <p className="text-base sm:text-lg font-black text-[#9a7425] dark:text-amber-300">{todaysBirthdays.length}</p>
-              <p className="text-[10px] font-semibold text-amber-800/80 dark:text-amber-200">Birthdays</p>
-            </Link>
+            <div className="relative flex flex-col items-center justify-center min-w-[44px] rounded-xl bg-white/85 dark:bg-slate-900/75 border border-white dark:border-slate-700 px-2.5 py-1 shadow-sm">
+              <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#E88B6B]">
+                {now.toLocaleDateString('en-US', { month: 'short' })}
+              </span>
+              <span className="text-base font-black leading-none text-[#26363A] dark:text-white mt-0.5">
+                {now.getDate()}
+              </span>
+            </div>
+
+            <div className="relative text-center leading-tight">
+              <p className="text-[11px] font-bold text-[#387E89] dark:text-[#66C7C0]">
+                {dayLabel} · {now.getFullYear()}
+              </p>
+              <p className="text-base font-black tracking-tight text-[#26363A] dark:text-white tabular-nums mt-0.5">
+                {timeLabel}
+              </p>
+            </div>
           </div>
         </div>
 
-        {/* Quick Action Composer Strip */}
-        <div className="relative mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-2">
+        <div className="mt-5 pt-4 border-t border-slate-200/70 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center gap-3">
           <button
             type="button"
             onClick={() => openComposer('post')}
-            className="flex-1 min-w-[200px] text-left px-4 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/70 hover:bg-white border border-slate-200/80 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-300 transition-colors"
+            className="flex-1 min-w-0 flex items-center gap-3 text-left px-3.5 py-3 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 hover:bg-[#F1F6F4] dark:hover:bg-slate-800 border border-[#E5EAE7] dark:border-slate-700 transition-colors"
           >
-            Share a campus update, opportunity, or milestone…
+            <span className="w-9 h-9 rounded-xl bg-white dark:bg-slate-700 text-[#387E89] flex items-center justify-center shadow-sm">
+              <Plus className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs font-bold text-[#26363A] dark:text-white">Share with your campus</span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">Post an update, opportunity, or milestone</span>
+            </span>
           </button>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => openComposer('post', 'event')}
-              className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-800 hover:bg-sky-50 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
             >
-              📅 Event
+              <Calendar className="h-3.5 w-3.5 text-sky-600" /> Event
             </button>
-            <button
-              type="button"
-              onClick={() => openComposer('post', 'opportunity')}
-              className="px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-800 hover:bg-amber-50 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
-            >
-              💼 Opportunity
-            </button>
+            {['faculty', 'alumni', 'admin'].includes(currentUser?.role) && (
+              <button
+                type="button"
+                onClick={() => openComposer('post', 'opportunity')}
+                className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
+              >
+                <Briefcase className="h-3.5 w-3.5 text-amber-600" /> Opportunity
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openComposer('story')}
-              className="px-3.5 py-2 rounded-xl royal-gradient text-amber-300 hover:opacity-95 text-[11px] font-bold whitespace-nowrap transition-opacity shadow-sm"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl royal-gradient text-white hover:opacity-95 text-[11px] font-bold whitespace-nowrap transition-opacity shadow-sm"
             >
-              ✨ 24h Pulse
+              <Plus className="h-3.5 w-3.5" /> Share a 24h pulse
             </button>
           </div>
         </div>
@@ -420,7 +408,7 @@ export default function Dashboard({ user }) {
               <button
                 type="button"
                 onClick={() => openComposer('story')}
-                className="text-[11px] font-bold text-indigo-600 dark:text-amber-300 hover:underline"
+                className="text-[11px] font-extrabold bg-gradient-to-r from-[#387E89] via-[#48B0A8] to-[#E88B6B] bg-clip-text text-transparent hover:opacity-80 transition-opacity"
               >
                 + Share Pulse
               </button>
@@ -433,15 +421,14 @@ export default function Dashboard({ user }) {
                   <button
                     type="button"
                     onClick={() => (latestMyStory ? setActiveStoryIndex(0) : openComposer('story'))}
-                    className={`block w-16 h-16 rounded-full transition-transform hover:scale-105 ${
-                      latestMyStory
-                        ? viewedStoryIds[latestMyStory._id] ||
-                          (Array.isArray(latestMyStory.viewers) &&
-                            latestMyStory.viewers.some((id) => String(id) === String(currentUserId)))
-                          ? 'p-[2px] bg-slate-200 dark:bg-slate-700'
-                          : 'p-[2.5px] msgi-pulse-rim'
-                        : 'p-[2px] border-2 border-dashed border-slate-300 dark:border-slate-600'
-                    }`}
+                    className={`block w-16 h-16 rounded-full transition-transform hover:scale-105 ${latestMyStory
+                      ? viewedStoryIds[latestMyStory._id] ||
+                        (Array.isArray(latestMyStory.viewers) &&
+                          latestMyStory.viewers.some((id) => String(id) === String(currentUserId)))
+                        ? 'p-[2px] bg-slate-200 dark:bg-slate-700'
+                        : 'p-[2.5px] msgi-pulse-rim'
+                      : 'p-[2px] border-2 border-dashed border-slate-300 dark:border-slate-600'
+                      }`}
                     title={latestMyStory ? 'View your pulse' : 'Share a pulse'}
                   >
                     <div className="w-full h-full rounded-full overflow-hidden border-2 border-white dark:border-slate-900 bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
@@ -493,9 +480,8 @@ export default function Dashboard({ user }) {
                   >
                     <span className="relative block">
                       <span
-                        className={`block w-16 h-16 rounded-full transition-transform group-hover:scale-105 ${
-                          isViewed ? 'p-[2px] bg-slate-200 dark:bg-slate-700' : 'p-[2.5px] msgi-pulse-rim'
-                        }`}
+                        className={`block w-16 h-16 rounded-full transition-transform group-hover:scale-105 ${isViewed ? 'p-[2px] bg-slate-200 dark:bg-slate-700' : 'p-[2.5px] msgi-pulse-rim'
+                          }`}
                       >
                         <span className="block w-full h-full rounded-full overflow-hidden border-2 border-white dark:border-slate-900 bg-slate-100 dark:bg-slate-800">
                           {authorPhoto ? (
@@ -508,9 +494,8 @@ export default function Dashboard({ user }) {
                         </span>
                       </span>
                       <span
-                        className={`absolute -bottom-0.5 right-0 w-4 h-4 rounded-full text-[8px] font-black border border-white flex items-center justify-center shadow-sm ${
-                          authorRole === 'alumni' ? 'bg-[#F1A78C] text-[#26363A]' : 'bg-[#387E89] text-white'
-                        }`}
+                        className={`absolute -bottom-0.5 right-0 w-4 h-4 rounded-full text-[8px] font-black border border-white flex items-center justify-center shadow-sm ${authorRole === 'alumni' ? 'bg-[#F1A78C] text-[#26363A]' : 'bg-[#387E89] text-white'
+                          }`}
                       >
                         {roleTag}
                       </span>
@@ -524,53 +509,6 @@ export default function Dashboard({ user }) {
             </div>
           </GlassPanel>
 
-          {/* Inline Birthday Celebration Strip (Mobile & Feed — no dedicated page needed) */}
-          {todaysBirthdays.length > 0 && (
-            <GlassPanel padding="p-3.5" className="lg:hidden bg-gradient-to-r from-amber-50/90 via-rose-50/60 to-indigo-50/70 border-amber-200/70">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                  <Cake className="h-4 w-4 text-amber-500" /> Campus Birthdays Today
-                </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                  {todaysBirthdays.length}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                {todaysBirthdays.map((b) => {
-                  const bId = b.userId?._id || b.userId;
-                  const wishState = wishedIds[bId];
-                  return (
-                    <div
-                      key={bId}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-white/90 border border-amber-200/60 shadow-sm flex-shrink-0"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate max-w-[120px]">
-                          {b.userId?.name || b.userName}
-                        </p>
-                        <p className="text-[10px] text-slate-500">
-                          {getRoleLabel(b.userId?.role || b.userRole || 'student')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={wishState === 'sending' || wishState === 'wished'}
-                        onClick={() => handleWishBirthday(bId)}
-                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all ${
-                          wishState === 'wished'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'brand-gold-gradient text-white shadow-sm'
-                        }`}
-                      >
-                        {wishState === 'wished' ? 'Wished 🎉' : 'Wish 🎂'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </GlassPanel>
-          )}
-
           {/* Campus Wall Filter Bar */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
             {FEED_TABS.map((tab) => (
@@ -578,11 +516,10 @@ export default function Dashboard({ user }) {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                  activeTab === tab.id
-                    ? 'royal-gradient text-white shadow-sm'
-                    : 'bg-white/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-slate-400 hover:text-slate-900'
-                }`}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeTab === tab.id
+                  ? 'royal-gradient text-white shadow-sm'
+                  : 'bg-white/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-slate-400 hover:text-slate-900'
+                  }`}
               >
                 {tab.label}
               </button>
@@ -626,8 +563,8 @@ export default function Dashboard({ user }) {
               {userRole === 'faculty'
                 ? 'Faculty Contribution Hub'
                 : userRole === 'alumni'
-                ? 'Alumni Giveback Hub'
-                : 'Student Launchpad'}
+                  ? 'Alumni Giveback Hub'
+                  : 'Student Launchpad'}
             </p>
             <div className="space-y-1.5">
               {roleActions.map((act) => {
@@ -689,11 +626,10 @@ export default function Dashboard({ user }) {
                         type="button"
                         disabled={status === 'sending' || status === 'sent'}
                         onClick={() => handleConnect(person._id)}
-                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 flex-shrink-0 transition-colors ${
-                          status === 'sent'
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                            : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900'
-                        }`}
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 flex-shrink-0 transition-colors ${status === 'sent'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                          : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900'
+                          }`}
                       >
                         {status === 'sent' ? (
                           <>
@@ -712,56 +648,6 @@ export default function Dashboard({ user }) {
             )}
           </GlassPanel>
 
-          {/* Birthdays Today (Inline Wish Logic — no dedicated page) */}
-          <GlassPanel padding="p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Cake className="h-4 w-4 text-amber-500" /> Birthdays Today
-              </h3>
-              {todaysBirthdays.length > 0 && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                  {todaysBirthdays.length}
-                </span>
-              )}
-            </div>
-            {todaysBirthdays.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">No campus birthdays today.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {todaysBirthdays.map((b) => {
-                  const bId = b.userId?._id || b.userId;
-                  const wishState = wishedIds[bId];
-                  return (
-                    <div
-                      key={bId}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/60 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-800/30"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {b.userId?.name || b.userName}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {getRoleLabel(b.userId?.role || b.userRole || 'student')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={wishState === 'sending' || wishState === 'wished'}
-                        onClick={() => handleWishBirthday(bId)}
-                        className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex-shrink-0 transition-all ${
-                          wishState === 'wished'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'brand-gold-gradient text-white shadow-sm'
-                        }`}
-                      >
-                        {wishState === 'wished' ? 'Wished 🎉' : 'Wish 🎂'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </GlassPanel>
         </aside>
       </div>
 

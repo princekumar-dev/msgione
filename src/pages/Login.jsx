@@ -51,7 +51,7 @@ export default function Login() {
       <div aria-hidden="true" className="absolute inset-0">
         <img src="/images/campus.webp" alt="" className="h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-slate-950/35" />
-        <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-violet-950/25" />
+        <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-[#387E89]/30" />
       </div>
 
       <header className="relative z-10 mx-2 mt-2 sm:mx-3 sm:mt-3 md:mx-4 md:mt-4">
@@ -61,7 +61,7 @@ export default function Login() {
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-7 sm:py-10">
         <section className="w-full max-w-md rounded-3xl border border-white/70 bg-white/85 p-5 shadow-[0_24px_80px_rgba(15,23,42,0.3)] backdrop-blur-2xl sm:p-8">
           <div className="mb-5 flex justify-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-100 text-violet-700 ring-1 ring-violet-200">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#387E89]/10 text-[#2D6D76] ring-1 ring-[#387E89]/20">
               <LockIcon className="h-5 w-5" aria-hidden="true" />
             </div>
           </div>
@@ -92,10 +92,7 @@ export default function Login() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label htmlFor="login-password" className="block text-xs font-bold uppercase tracking-wider text-slate-700">Password</label>
-                <a href="#" className="text-xs font-semibold text-violet-700 hover:text-violet-900 hover:underline">Forgot password?</a>
-              </div>
+              <label htmlFor="login-password" className="block text-xs font-bold uppercase tracking-wider text-slate-700">Password</label>
               <div className="relative">
                 <LockIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                 <input
@@ -121,7 +118,7 @@ export default function Login() {
                     type="button"
                     onClick={() => setRole(r.id)}
                     aria-pressed={role === r.id}
-                    className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors duration-200 ${role === r.id ? 'border-violet-700 bg-violet-700 text-white shadow-md shadow-violet-700/20' : `${r.color} hover:border-violet-300 hover:bg-violet-50`}`}
+                    className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors duration-200 ${role === r.id ? 'border-[#387E89] bg-[#387E89] text-white shadow-md shadow-[#387E89]/20' : `${r.color} hover:border-[#66C7C0] hover:bg-[#F1F8F6]`}`}
                   >
                     <r.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{r.label}</span>
@@ -153,7 +150,7 @@ export default function Login() {
 
           <p className="mt-5 text-center text-sm text-slate-600">
             Don't have an account?{' '}
-            <Link to="/signup" className="font-bold text-violet-700 hover:text-violet-900 hover:underline">Create one</Link>
+            <Link to="/signup" className="font-bold text-[#2D6D76] hover:text-[#26363A] hover:underline">Create one</Link>
           </p>
         </section>
       </main>

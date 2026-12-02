@@ -1,13 +1,43 @@
 import { Connection, User, Notification } from '../models.js';
-import { sanitizeUserMedia } from './mediaHelper.js';
+import { fetchUserMediaProfiles, userMediaProjectionStages } from './mediaHelper.js';
 
 export default async function connectionsHandler(req, res) {
   if (req.method === 'POST' && req.path.endsWith('/send')) return sendConnection(req, res);
   if (req.method === 'POST' && req.path.match(/\/connection\/([^\/]+)\/respond$/)) return respondConnection(req, res);
+  if (req.method === 'GET' && req.path.match(/\/count\/([^\/]+)$/)) return getConnectionCount(req, res);
   if (req.method === 'GET' && req.path.endsWith('/my')) return getMyConnections(req, res);
   if (req.method === 'GET' && req.path.endsWith('/pending')) return getPendingConnections(req, res);
   if (req.method === 'GET' && req.path.match(/\/status\/([^\/]+)$/)) return getConnectionStatus(req, res);
   return res.status(404).json({ success: false, error: 'Connection endpoint not found' });
+}
+
+async function getConnectionCount(req, res) {
+  try {
+    const match = req.path.match(/\/count\/([^\/]+)$/);
+    const userId = match?.[1];
+    if (!userId || !/^[a-f\d]{24}$/i.test(userId)) {
+      return res.status(400).json({ success: false, error: 'Valid user ID is required' });
+    }
+
+    const user = await User.findById(userId).select('_id').lean();
+    if (!user) return res.status(404).json({ success: false, error: 'User not found' });
+
+    const connections = await Connection.find({
+      $or: [{ requesterId: userId }, { recipientId: userId }],
+      status: 'accepted',
+    }).select('requesterId recipientId').lean();
+    const partnerIds = connections.map((connection) =>
+      connection.requesterId.toString() === userId
+        ? connection.recipientId
+        : connection.requesterId
+    );
+    const count = await User.countDocuments({ _id: { $in: partnerIds }, isActive: true });
+
+    return res.json({ success: true, count });
+  } catch (err) {
+    console.error('Connection count error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load connection count' });
+  }
 }
 
 async function sendConnection(req, res) {
@@ -118,12 +148,31 @@ async function getMyConnections(req, res) {
     const partnerIds = connections.map(c =>
       c.requesterId.toString() === req.user.id ? c.recipientId : c.requesterId
     );
+    if (partnerIds.length === 0) {
+      return res.json({ success: true, connections: [] });
+    }
 
-    const users = await User.find({ _id: { $in: partnerIds }, isActive: true })
-      .select('name role department batch section profilePhoto bio skills interests createdAt updatedAt')
-      .lean();
+    const users = await User.aggregate([
+      { $match: { _id: { $in: partnerIds }, isActive: true } },
+      ...userMediaProjectionStages(),
+      {
+        $project: {
+          name: 1,
+          role: 1,
+          department: 1,
+          batch: 1,
+          section: 1,
+          profilePhoto: 1,
+          bio: 1,
+          skills: 1,
+          interests: 1,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      },
+    ]);
 
-    return res.json({ success: true, connections: users.map(sanitizeUserMedia) });
+    return res.json({ success: true, connections: users });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load connections' });
   }
@@ -134,13 +183,19 @@ async function getPendingConnections(req, res) {
     const pending = await Connection.find({
       recipientId: req.user.id,
       status: 'pending',
-    }).populate('requesterId', 'name role department batch profilePhoto updatedAt').sort({ createdAt: -1 }).lean();
+    }).sort({ createdAt: -1 }).lean();
+
+    if (pending.length === 0) {
+      return res.json({ success: true, pending: [] });
+    }
+
+    const requesterMap = await fetchUserMediaProfiles(pending.map((c) => c.requesterId));
 
     return res.json({
       success: true,
       pending: pending.map((connection) => ({
         ...connection,
-        requesterId: sanitizeUserMedia(connection.requesterId),
+        requesterId: requesterMap.get(String(connection.requesterId)) || connection.requesterId,
       })),
     });
   } catch (err) {

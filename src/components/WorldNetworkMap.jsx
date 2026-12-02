@@ -122,7 +122,7 @@ export default function WorldNetworkMap({
         mapTilerKey
           ? `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=${mapTilerKey}`
           : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{y}/{x}{r}.png',
-        { maxZoom: 18, updateWhenIdle: true, keepBuffer: 2, ...(mapTilerKey ? {} : { subdomains: 'abcd' }) }
+        { maxZoom: 18, updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 4, ...(mapTilerKey ? {} : { subdomains: 'abcd' }) }
       ).addTo(map);
 
       const group = L.layerGroup().addTo(map);
@@ -176,7 +176,7 @@ export default function WorldNetworkMap({
         mapTilerKey
           ? `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=${mapTilerKey}`
           : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{y}/{x}{r}.png',
-        { maxZoom: 18, updateWhenIdle: true, keepBuffer: 2, ...(mapTilerKey ? {} : { subdomains: 'abcd' }) }
+        { maxZoom: 18, updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 4, ...(mapTilerKey ? {} : { subdomains: 'abcd' }) }
       ).addTo(map);
     }
   }, [mapStyle]);

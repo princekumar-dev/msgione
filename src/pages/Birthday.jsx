@@ -11,18 +11,26 @@ export default function Birthday() {
   const { showToast } = useToast();
   const [birthdays, setBirthdays] = useState([]);
   const [wishing, setWishing] = useState(new Set());
-  const [loading, , finishLoading] = useMinimumLoaderTime(true);
+  const [loading, startLoading, finishLoading] = useMinimumLoaderTime(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     loadBirthdays();
   }, []);
 
   const loadBirthdays = async () => {
+    startLoading();
+    setLoadError(false);
     try {
       const res = await apiClient.get('/api/birthday/today', { cache: false });
-      if (res.success) setBirthdays(res.birthdays || []);
+      if (res.success) {
+        setBirthdays(res.birthdays || []);
+      } else {
+        setLoadError(true);
+      }
     } catch (e) {
       console.error('Birthdays error', e);
+      setLoadError(true);
     } finally {
       await finishLoading();
     }
@@ -44,9 +52,11 @@ export default function Birthday() {
           })
         );
         showToast(`Birthday wish sent to ${b.userId?.name || b.userName || 'member'}! 🎂`);
+      } else {
+        showToast(res.error || 'Could not send this birthday wish.', 'error');
       }
-    } catch {
-      // ignore
+    } catch (error) {
+      showToast(error.data?.error || 'Could not send this birthday wish.', 'error');
     } finally {
       setWishing((prev) => {
         const n = new Set(prev);
@@ -85,7 +95,7 @@ export default function Birthday() {
         padding="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <Link to={`/profile/${uid}`} className="flex items-center gap-4 min-w-0 group">
-          <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-amber-400 via-rose-500 to-violet-600 flex-shrink-0">
+          <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#387E89] via-[#66C7C0] to-[#F1A78C] flex-shrink-0">
             {photo ? (
               <img
                 src={photo}
@@ -163,20 +173,30 @@ export default function Birthday() {
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       <GlassPanel padding="p-6 sm:p-8 text-center relative overflow-hidden">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-400 via-rose-500 to-violet-600 text-white shadow-lg mb-3">
+        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#387E89] via-[#66C7C0] to-[#F1A78C] text-white shadow-lg mb-3">
           <Gift className="h-7 w-7" />
         </div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white mb-1">
           Today&apos;s Birthdays
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          {birthdays.length === 0
+          {loadError
+            ? 'Birthdays are temporarily unavailable. Please try again.'
+            : birthdays.length === 0
             ? 'No campus birthdays today — check back tomorrow!'
-            : `Celebrate ${birthdays.length} MSEC member${birthdays.length !== 1 ? 's' : ''} with a birthday rim & wish today`}
+            : `Celebrate ${birthdays.length} MSEC member${birthdays.length !== 1 ? 's' : ''} with a thoughtful birthday wish.`}
         </p>
       </GlassPanel>
 
-      {birthdays.length === 0 ? (
+      {loadError ? (
+        <GlassPanel padding="p-10 text-center">
+          <Cake className="h-10 w-10 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
+          <h3 className="font-bold text-base text-slate-900 dark:text-white mb-2">Could not load birthdays</h3>
+          <button type="button" onClick={loadBirthdays} className="btn-royal text-white px-5 py-2 text-sm font-bold">
+            Try again
+          </button>
+        </GlassPanel>
+      ) : birthdays.length === 0 ? (
         <GlassPanel padding="p-14 text-center">
           <Cake className="h-12 w-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
           <h3 className="font-bold text-base text-slate-900 dark:text-white mb-1">No birthdays today</h3>

@@ -17,6 +17,7 @@ const mediaCache = new LRUCache({
   sizeCalculation: (entry) => entry.buf.byteLength,
   ttl: 1000 * 60 * 15,
 });
+const searchCache = new LRUCache({ max: 200, ttl: 1000 * 20 });
 
 export default async function usersHandler(req, res) {
   if (req.method === 'GET' && req.path.match(/\/avatar\/([^\/]+)$/)) return serveUserMedia(req, res, 'profilePhoto');
@@ -87,7 +88,16 @@ async function getMe(req, res) {
 async function searchUsers(req, res) {
   try {
     const { q, role, department, batch, limit = 20, skip = 0 } = req.query || {};
-    const filter = { isActive: true, _id: { $ne: req.user.id } };
+    const cacheKey = `${req.user.id}:${q || ''}:${role || ''}:${department || ''}:${batch || ''}:${limit}:${skip}`;
+    const cached = searchCache.get(cacheKey);
+    if (cached) {
+      return res.json(cached);
+    }
+
+    const selfObjId = mongoose.Types.ObjectId.isValid(req.user.id)
+      ? new mongoose.Types.ObjectId(req.user.id)
+      : req.user.id;
+    const filter = { isActive: true, _id: { $ne: selfObjId } };
 
     if (q) {
       filter.$or = [
@@ -101,21 +111,46 @@ async function searchUsers(req, res) {
     if (department) filter.department = department;
     if (batch) filter.batch = batch;
 
-    const users = await User.find(filter)
-      .select('name role department batch section rollNumber employeeId graduationYear profession company profilePhoto bio skills interests dateOfBirth location updatedAt createdAt')
-      .sort({ name: 1 })
-      .limit(Number(limit))
-      .skip(Number(skip))
-      .lean();
+    const users = await User.aggregate([
+      { $match: filter },
+      { $sort: { name: 1 } },
+      { $skip: Number(skip) },
+      { $limit: Number(limit) },
+      ...userMediaProjectionStages(),
+      {
+        $project: {
+          name: 1,
+          role: 1,
+          department: 1,
+          batch: 1,
+          section: 1,
+          rollNumber: 1,
+          employeeId: 1,
+          graduationYear: 1,
+          profession: 1,
+          company: 1,
+          profilePhoto: 1,
+          bio: 1,
+          skills: 1,
+          interests: 1,
+          dateOfBirth: 1,
+          location: 1,
+          updatedAt: 1,
+          createdAt: 1,
+        },
+      },
+    ]);
 
     // Add connection status for each user
     const userIds = users.map(u => u._id);
-    const connections = await Connection.find({
-      $or: [
-        { requesterId: req.user.id, recipientId: { $in: userIds } },
-        { recipientId: req.user.id, requesterId: { $in: userIds } },
-      ],
-    }).lean();
+    const connections = userIds.length > 0
+      ? await Connection.find({
+          $or: [
+            { requesterId: req.user.id, recipientId: { $in: userIds } },
+            { recipientId: req.user.id, requesterId: { $in: userIds } },
+          ],
+        }).lean()
+      : [];
 
     const connMap = {};
     connections.forEach(c => {
@@ -128,13 +163,15 @@ async function searchUsers(req, res) {
     const enriched = users.map(u => {
       const key = req.user.id + ':' + u._id.toString();
       return {
-        ...sanitizeUserMedia(u),
+        ...u,
         connectionStatus: connMap[key] || null,
         isSelf: u._id.toString() === req.user.id,
       };
     });
 
-    return res.json({ success: true, users: enriched, count: enriched.length });
+    const payload = { success: true, users: enriched, count: enriched.length };
+    searchCache.set(cacheKey, payload);
+    return res.json(payload);
   } catch (err) {
     console.error('Search error:', err);
     return res.status(500).json({ success: false, error: 'Search failed' });
@@ -194,6 +231,7 @@ async function updateProfile(req, res) {
 
     if (set.profilePhoto !== undefined) mediaCache.delete(`profilePhoto:${req.user.id}`);
     if (set.coverPhoto !== undefined) mediaCache.delete(`coverPhoto:${req.user.id}`);
+    searchCache.clear();
 
     // Sync denormalized author fields on existing posts, stories, and birthdays
     const postStorySync = {};
