@@ -19,9 +19,10 @@
 
 Unlike noisy public social networks, **MSGI ONE** is built exclusively for the **MSEC campus community** — connecting verified **Students**, **Faculty**, **Alumni**, and **Administrators** in one high-trust, mobile-first space:
 
-- 🛡️ **Verified Campus Identity** — Every member carries a role badge, department, and batch (`CSE · 2025`, `IT · 2021`, `Faculty`), eliminating spam and cold-DM friction.
+- 🛡️ **Verified Campus Identity** — Every member carries a role badge (`Student`, `Faculty`, `Alumni`, `Admin`), department, and batch (`CSE · 2025`, `IT · 2021`), with role-specific onboarding (Faculty ID, Alumni Register Number, Department, and custom DOB picker).
+- 🤝 **Role-Verified Funding, Mentorship & Projects** — Students apply for project or fee funding with chosen faculty verifiers, book Faculty & Alumni mentorship slots, and get project endorsements—all coordinated via integrated chats and post-chat feedback.
 - 🌍 **Global Alumni & Campus Discovery** — Explore verified members across India and worldwide on the interactive **Community Map** with Snap-style teardrop avatar pins, MapTiler streets/satellite layers, and one-tap connect.
-- 🔐 **WhatsApp-Style E2EE Messaging** — Client-side **AES-256-GCM** encrypted 1:1 and group chats with full-viewport mobile chat UX, media sharing, and live unread badges.
+- 🔐 **Real-Time WhatsApp-Style E2EE Messaging** — Client-side **AES-256-GCM** encrypted 1:1 and group chats powered by **Server-Sent Events (SSE)** for instant delivery, S-gradient read ticks, live typing indicators, and message actions.
 - ⚡ **Meta-Scale Media & Caching** — Client-side WebP/JPEG compression before upload, paired with `LRUCache` + `ETag` + `Cache-Control` avatar/cover endpoints and Gzip API compression.
 
 ---
@@ -30,20 +31,33 @@ Unlike noisy public social networks, **MSGI ONE** is built exclusively for the *
 
 | Module | Highlights |
 | :--- | :--- |
-| 🏛️ **Campus Wall, Jobs & Saved Posts** | Ranked feed with role/category filters (`Updates`, `Events`, `Opportunities`, `Achievements`), dedicated **Jobs & Opportunities** view, and **Saved Posts** bookmarking. |
+| 🏛️ **Campus Wall, Launchpad & Saved Posts** | Ranked feed with role/category filters (`Updates`, `Events`, `Opportunities`, `Achievements`), fast multi-token **Launchpad search** with **MSGI ONE S-gradient text highlighting**, and **Saved Posts** bookmarking. |
+| 💼 **Staff Opportunity & Poster OCR** | Dedicated composer (`StaffOpportunityModal`) with top-placed **Poster Upload & Tesseract OCR Auto-Fill** (extracts title, date, venue, link & skills), live card preview, and one-toggle **Also post as a Campus Wall update**. |
+| 🎯 **Student / Faculty / Alumni Hub** | Role-tailored 3-tab workflow modal (**Funding**, **Mentors**, **Projects**) with S-gradient featured cards and guided stepped forms (details below). |
+| 💬 **Real-Time E2EE Chats (SSE)** | Optimistic instant sending, `/api/messages/stream` SSE for live messages, **S-gradient double-check read ticks** in bubbles & chat list, live gradient typing indicator, desktop hover menu + mobile long-press actions (**React**, **Reply**, **Copy**, **Pin/Unpin**, **15-min Edit**, **Delete**), and **Direct Chat / Group Channel** creation. |
 | ⚡ **MSGI Pulse (24h Stories)** | Share 24-hour campus highlights with compressed photo or video uploads, filters, draggable text overlays, likes, and direct pulse replies to chat. |
-| 📍 **Community Map (World & India)** | Interactive **MapTiler + Leaflet** map with **World / India** quick views, **Map / Satellite** layer toggle, live GPS locator, geodesic connection arcs, and **Snap-style teardrop pins** displaying member profile photos in brand role colors. |
-| 💬 **End-to-End Encrypted Chats** | Client-side **Web Crypto (`AES-256-GCM`)** encryption (`src/utils/e2ee.js`), full-viewport `100dvh` mobile chat with pinned header & input bar above the keyboard, role-themed backdrops, media attachments, and `readBy` unread badges. |
+| 📍 **Community Directory & Map** | Compact mobile search bar with instant clear-reset, collapsible filters, live filtering across skills/city, and an interactive **MapTiler + Leaflet** map with **World / India** quick views, **Map / Satellite** layers, live GPS locator, geodesic connection arcs, and **Snap-style teardrop pins**. |
 | 🎂 **Pearly Pink Birthday Experience** | Custom **pearly-pink & rose-gold avatar rim** and dedicated birthday profile theme, automatic first-open-of-day **MSGI ONE Family Birthday Letter**, dedicated **Birthdays** tab in Notifications with **Acknowledge**, and one-tap wishes delivered to both **Notifications** and **Chats**. |
 | 🔔 **Actionable Notifications** | Tabbed notification center (**All / Requests / Birthdays**) with inline **Approve / Cancel / Connect Back** for requests and inline **Send Wish / Acknowledge / View in Chat** for birthdays. |
-| ⚙️ **Account Settings & Media Controls** | **MSGI ONE themed selectors** for Department, Batch/Year, and Date of Birth, plus a unified **Photo Action Modal** to add, update, or remove your DP and cover banner with instant MongoDB persistence. |
+| 🧩 **Mobile-First UX & Selectors** | Viewport-aware **`MsgiSelect`** (portal + auto-flip above/below so dropdowns never clip on mobile), **Global Modal Scroll-Lock** (pauses Lenis & locks background scroll when any dialog is open), and unified **Photo Action Modal** for DP & cover uploads. |
+
+---
+
+## Role-Specific Hub Workflows (`CampusWorkspaces`)
+
+| Role | Hub Title | Key Capabilities |
+| :--- | :--- | :--- |
+| 🎓 **Student Hub** | **Funding & Mentorship** | • **3-Step Funding Request:** Apply for Project/Prototype, Tuition Fee, or Exam Fee support with eligibility criteria, timeline, team details & **chosen Faculty Verifier**.<br>• **2-Step Mentor Booking:** Browse **Faculty & Alumni** mentors by role, check live weekly/daily slot availability, pick a topic (`Internship Guidance`, `Project Mentoring`, `Resume Review`, `Research`), and start a 1:1 chat.<br>• **2-Step Project & Endorsement:** Set up a project, event, or competition and pick a Faculty/Alumni mentor; express interest (`I am interested`) and message faculty on **Department & Campus Projects**. |
+| 👨‍🏫 **Faculty Hub** | **Review & Mentorship** | • **Funding Verification Queue:** Review student funding/fee criteria, chat directly with the student, and **Verify & Forward to Alumni** (or decline with a note).<br>• **Mentoring Capacity & Slots:** Toggle availability (`Live` / `Paused`), pick quick topics, and set **Weekly (1–20)** & **Daily (1–10)** slot limits with live progress meters.<br>• **Projects & Endorsements:** Manage Department & Campus Project applicants (`Shortlist` / `Message`) and review student endorsement requests. |
+| 🌐 **Alumni Hub** | **Sponsor & Mentor** | • **Verified Funding Sponsorship:** Browse **Faculty-Verified** student requests with verifier badges, chat with the Student or Verifying Faculty, and **Sponsor & Chat** (`Cash Pledge`, `Direct Fee Pay`, `Grant / Voucher`).<br>• **Mentoring Capacity & Slots:** Set **Weekly & Daily** mentoring limits, manage incoming student sessions, and record post-chat feedback.<br>• **Endorsements & Referrals:** Guide/endorse student projects and review **Job & Referral Applications** (`Mark referred`). |
+| 🛡️ **Admin Hub** | **Campus Oversight** | • Monitor campus-wide funding verifications, alumni sponsorships, mentorship slot usage, and project endorsements. |
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React 18, React Router 6, Tailwind CSS 3, Lucide Icons, Leaflet + MapTiler, Web Crypto API (`AES-256-GCM`), Lenis
-- **Backend:** Node.js, Express 5, Mongoose 8 (MongoDB), `compression`, `lru-cache`, JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `express-rate-limit`
+- **Frontend:** React 18, React Router 6, Tailwind CSS 3, Lucide Icons, Leaflet + MapTiler, Tesseract.js (OCR), Web Crypto API (`AES-256-GCM`), Lenis
+- **Backend:** Node.js, Express 5, Mongoose 8 (MongoDB), Server-Sent Events (`SSE`), `compression`, `lru-cache`, JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `express-rate-limit`
 - **Build & Tooling:** Vite 4, `sharp`, `concurrently`, Vitest
 
 ---
@@ -65,7 +79,7 @@ npm run seed-users
 npm run dev:full
 ```
 
-- **Frontend:** `http://localhost:3000`
+- **Frontend:** `http://localhost:3000` (with `/api` proxy & WebSocket/SSE support for local and port-forwarded tunnels)
 - **Backend API:** `http://localhost:3001`
 
 ### Demo Credentials (after seeding)
@@ -110,30 +124,32 @@ Remove-Item Env:DEMO_SEED_ALLOW_PRODUCTION
 
 ```text
 msgione/
-├── server.js                  # Express API server (compression, helmet, rate limiting, JWT auth)
-├── models.js                  # Mongoose schemas, including expiring demo-data batches
-├── seed-users.js              # Campus demo data seeder
+├── server.js                      # Express API server (compression, helmet, CORS/tunnel support, rate limiting, JWT auth)
+├── vite.config.js                 # Vite 4 config with /api proxy & WS/SSE forwarding
+├── models.js                      # Mongoose schemas (Users, AidRequests, Mentorship, Endorsements, Messages, Pulses, Demo lifecycle)
+├── seed-users.js                  # Campus demo data seeder
 ├── lib/
-│   ├── mongo.js               # Cached MongoDB connection helper
-│   ├── demoDataLifecycle.js   # Expiry indexes and demo-batch cleanup
-│   └── auth.js                # JWT sign/verify & auth middleware
+│   ├── mongo.js                   # Cached MongoDB connection helper
+│   ├── demoDataLifecycle.js       # Expiry indexes and demo-batch cleanup
+│   └── auth.js                    # JWT sign/verify, SSE token query support & auth middleware
 ├── scripts/
-│   ├── seed-presentation-demo.js   # Expiring end-to-end presentation data
+│   ├── seed-presentation-demo.js  # Expiring end-to-end presentation data
 │   └── cleanup-presentation-demo.js # Early presentation data removal
 ├── api/
-│   ├── auth.js                # Login, signup, token verification, logout
-│   ├── users.js               # Profile, cached /avatar & /cover media endpoints, directory search, sync
-│   ├── mediaHelper.js         # Cache-busted avatar/cover URL rewriting & user media sanitization
-│   ├── posts.js               # Ranked Campus Wall feed, create, like, comment, delete
-│   ├── stories.js             # 24h MSGI Pulse create, view, like, reply, delete
-│   ├── connections.js         # Send, approve/reject, pending & accepted connections
-│   ├── messages.js            # Conversations, unread-count badges, readBy tracking, send
-│   ├── notifications.js       # Notification list, unread count, mark read
-│   └── birthday.js            # Daily birthdays, MSGI ONE letter triggers, wish-to-chat & acknowledge
+│   ├── auth.js                    # Login, signup (role-specific fields), token verification, logout
+│   ├── users.js                   # Profile, cached /avatar & /cover media endpoints, directory search, sync
+│   ├── mediaHelper.js             # Cache-busted avatar/cover URL rewriting & user media sanitization
+│   ├── posts.js                   # Ranked Campus Wall & Launchpad feed, create, like, comment, delete
+│   ├── campus.js                  # Role-specific Funding/Fees, Faculty & Alumni Mentorship slots, Projects, Endorsements & Feedback
+│   ├── stories.js                 # 24h MSGI Pulse create, view, like, reply, delete
+│   ├── connections.js             # Send, approve/reject, pending & accepted connections
+│   ├── messages.js                # Real-time SSE stream, E2EE conversations, readBy ticks, typing, reactions, pin, edit & delete
+│   ├── notifications.js           # Notification list, unread count, mark read
+│   └── birthday.js                # Daily birthdays, MSGI ONE letter triggers, wish-to-chat & acknowledge
 └── src/
-    ├── components/            # Header, BottomNav, WorldNetworkMap, NotificationsPopover, BirthdayLetterModal, BirthdayAlertPopup, CreateComposerModal, StoryViewerModal, PostCard, MsgiSelect, MsgiLoader
-    ├── pages/                 # Dashboard, Feed, Connections, Messages, Jobs, Saved, Birthday, Profile, Settings, Login, Signup
-    └── utils/                 # apiClient, auth helpers, e2ee (AES-256-GCM), imageCompress
+    ├── components/                # Header, BottomNav, CampusWorkspaces, StaffOpportunityModal, WorldNetworkMap, NotificationsPopover, BirthdayLetterModal, BirthdayAlertPopup, CreateComposerModal, StoryViewerModal, PostCard, MsgiSelect, MsgiLoader
+    ├── pages/                     # Dashboard, Feed, Connections, Messages, Jobs, Saved, Birthday, Profile, Settings, Login, Signup
+    └── utils/                     # apiClient, auth helpers, e2ee (AES-256-GCM), imageCompress
 ```
 
 ---
