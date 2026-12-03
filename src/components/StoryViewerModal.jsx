@@ -26,13 +26,19 @@ export default function StoryViewerModal({
   const authorId = authorObj?._id || story?.authorId;
   const isMine = Boolean(currentUserId && authorId && String(authorId) === String(currentUserId));
 
-  // Mark story viewed when opened
+  // Mark story viewed when opened & preload next story media (IG-style instant swipe)
   useEffect(() => {
     if (!story?._id) return;
     onStoryViewed?.(story._id);
     apiClient.post(`/api/stories/${story._id}/view`).catch(() => {});
     setReplyText('');
-  }, [story?._id]);
+
+    const nextStory = activeIndex < stories.length - 1 ? stories[activeIndex + 1] : null;
+    if (nextStory?.mediaUrl && nextStory.mediaType !== 'video') {
+      const preload = new Image();
+      preload.src = nextStory.mediaUrl;
+    }
+  }, [story?._id, activeIndex, stories]);
 
   // Keyboard navigation
   useEffect(() => {

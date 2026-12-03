@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { LRUCache } from 'lru-cache';
 import {
   AidPledge,
   AidRequest,
@@ -16,6 +17,9 @@ import {
   SkillEndorsement,
   User,
 } from '../models.js';
+import { canViewPost } from './posts.js';
+
+const aidCache = new LRUCache({ max: 200, ttl: 1000 * 20 });
 
 const AID_CATEGORIES = ['project-prototype', 'tuition-fees', 'exam-fees', 'competition', 'certification', 'hardware', 'cloud', 'other'];
 const OPENING_TYPES = ['research-lab', 'capstone', 'project'];
@@ -122,6 +126,12 @@ async function getAidFacultyList(req, res) {
 
 async function getAidRequests(req, res) {
   try {
+    const cacheKey = `${req.user.role}:${req.user.id}`;
+    const cachedAid = aidCache.get(cacheKey);
+    if (cachedAid) {
+      return res.json({ success: true, requests: cachedAid });
+    }
+
     let filter = {};
     if (req.user.role === 'student') {
       filter = { $or: [{ studentId: req.user.id }, { status: 'verified' }] };
@@ -156,15 +166,18 @@ async function getAidRequests(req, res) {
     const pledgeCountMap = new Map(pledgeCounts.map((row) => [String(row._id), row.count]));
     const myPledgeIds = new Set(myPledges.map((pledge) => String(pledge.aidRequestId)));
 
+    const enrichedRequests = requests.map((request) => ({
+      ...request,
+      pledgeCount: pledgeCountMap.get(String(request._id)) || 0,
+      myPledge: myPledgeIds.has(String(request._id)),
+      remainingAmount: Math.max(0, request.amountNeeded - request.committedAmount),
+      isFullyPledged: request.committedAmount >= request.amountNeeded,
+    }));
+    aidCache.set(cacheKey, enrichedRequests);
+
     return res.json({
       success: true,
-      requests: requests.map((request) => ({
-        ...request,
-        pledgeCount: pledgeCountMap.get(String(request._id)) || 0,
-        myPledge: myPledgeIds.has(String(request._id)),
-        remainingAmount: Math.max(0, request.amountNeeded - request.committedAmount),
-        isFullyPledged: request.committedAmount >= request.amountNeeded,
-      })),
+      requests: enrichedRequests,
     });
   } catch (error) {
     console.error('Aid request load error:', error);
@@ -219,6 +232,7 @@ async function createAidRequest(req, res) {
         '/launchpad'
       );
     }
+    aidCache.clear();
     return res.status(201).json({ success: true, request });
   } catch (error) {
     console.error('Aid request creation error:', error);
@@ -264,6 +278,7 @@ async function verifyAidRequest(req, res) {
         : 'A faculty member verified your request. It is now visible to alumni sponsors.',
       '/launchpad'
     );
+    aidCache.clear();
     return res.json({ success: true, request: verified });
   } catch (error) {
     console.error('Aid verification error:', error);
@@ -349,6 +364,7 @@ async function createAidPledge(req, res) {
       `An alumnus offered ${kind === 'cash' ? 'a pledge' : kind === 'voucher' ? 'a voucher' : 'direct payment'} for your verified aid request.`,
       `/messages/${conversation._id}`
     );
+    aidCache.clear();
     return res.status(201).json({ success: true, pledge, conversationId: conversation._id });
   } catch (error) {
     if (conversation?._id) await Conversation.findByIdAndDelete(conversation._id).catch((cleanupError) => {
@@ -375,6 +391,7 @@ async function closeAidRequest(req, res) {
       { new: true }
     ).lean();
     if (!request) return res.status(404).json({ success: false, error: 'Open request not found for this student' });
+    aidCache.clear();
     return res.json({ success: true, request });
   } catch (error) {
     console.error('Aid request close error:', error);
@@ -415,6 +432,9 @@ async function submitAidFeedback(req, res) {
   try {
     const requestId = req.path.split('/')[2];
     if (!isValidId(requestId)) return res.status(400).json({ success: false, error: 'Invalid funding request' });
+    if (req.user.role !== 'student') {
+      return res.status(403).json({ success: false, error: 'Only the requesting student can submit funding feedback' });
+    }
     const signals = Array.isArray(req.body?.signals)
       ? [...new Set(req.body.signals.map((s) => cleanText(s, 40)).filter(Boolean))].slice(0, 6)
       : [];
@@ -422,12 +442,19 @@ async function submitAidFeedback(req, res) {
     if (signals.length === 0 && !note) {
       return res.status(400).json({ success: false, error: 'Select at least one feedback tag or add a note' });
     }
-    const request = await AidRequest.findByIdAndUpdate(
-      requestId,
+    const request = await AidRequest.findOneAndUpdate(
+      { _id: requestId, studentId: req.user.id },
       { $set: { feedbackSignals: signals, feedbackNote: note, feedbackSubmittedAt: new Date() } },
       { new: true }
     ).lean();
-    if (!request) return res.status(404).json({ success: false, error: 'Funding request not found' });
+    if (!request) {
+      const exists = await AidRequest.exists({ _id: requestId });
+      return res.status(exists ? 403 : 404).json({
+        success: false,
+        error: exists ? 'Only the requesting student can submit funding feedback' : 'Funding request not found',
+      });
+    }
+    aidCache.clear();
     return res.json({ success: true, request });
   } catch (error) {
     console.error('Aid feedback error:', error);
@@ -596,8 +623,9 @@ async function getEventRSVPs(req, res) {
   try {
     const postId = req.path.split('/')[2];
     if (!isValidId(postId)) return res.status(400).json({ success: false, error: 'Invalid event' });
-    const post = await Post.findById(postId).select('authorId authorRole category').lean();
+    const post = await Post.findById(postId).select('authorId authorRole category visibility').lean();
     if (!post || post.category !== 'event') return res.status(404).json({ success: false, error: 'Event not found' });
+    if (!(await canViewPost(post, req.user))) return res.status(404).json({ success: false, error: 'Event not found' });
     const [count, rsvp] = await Promise.all([
       EventRSVP.countDocuments({ postId }),
       EventRSVP.exists({ postId, userId: req.user.id }),
@@ -622,8 +650,9 @@ async function updateEventRSVP(req, res) {
     if (!isValidId(postId) || typeof req.body?.attending !== 'boolean') {
       return res.status(400).json({ success: false, error: 'Choose whether you are attending this event' });
     }
-    const post = await Post.findById(postId).select('category').lean();
+    const post = await Post.findById(postId).select('authorId category visibility').lean();
     if (!post || post.category !== 'event') return res.status(404).json({ success: false, error: 'Event not found' });
+    if (!(await canViewPost(post, req.user))) return res.status(404).json({ success: false, error: 'Event not found' });
     if (req.body.attending) {
       await EventRSVP.updateOne(
         { postId, userId: req.user.id },
@@ -902,7 +931,7 @@ async function updateMentorshipRequest(req, res) {
 
 async function submitMentorshipFeedback(req, res) {
   try {
-    const requestId = req.path.split('/')[2];
+    const requestId = req.path.match(/^\/mentorship\/requests\/([^/]+)\/feedback$/)?.[1];
     if (!isValidId(requestId)) return res.status(400).json({ success: false, error: 'Invalid mentorship request' });
     const signals = Array.isArray(req.body?.signals)
       ? [...new Set(req.body.signals.map((s) => cleanText(s, 40)).filter(Boolean))].slice(0, 6)
@@ -911,8 +940,11 @@ async function submitMentorshipFeedback(req, res) {
     if (signals.length === 0 && !note) {
       return res.status(400).json({ success: false, error: 'Select at least one feedback tag or add a note' });
     }
-    const request = await MentorshipRequest.findByIdAndUpdate(
-      requestId,
+    const requestFilter = req.user.role === 'admin'
+      ? { _id: requestId }
+      : { _id: requestId, $or: [{ studentId: req.user.id }, { alumniId: req.user.id }] };
+    const request = await MentorshipRequest.findOneAndUpdate(
+      requestFilter,
       { $set: { feedbackSignals: signals, feedbackNote: note, feedbackSubmittedAt: new Date() } },
       { new: true }
     ).lean();
@@ -1070,8 +1102,9 @@ async function recordOpportunityApplication(req, res) {
     if (!isValidId(postId) || !isValidId(conversationId) || !isValidId(messageId)) {
       return res.status(400).json({ success: false, error: 'Invalid opportunity or conversation' });
     }
-    const post = await Post.findById(postId).select('authorId authorRole category').lean();
+    const post = await Post.findById(postId).select('authorId authorRole category visibility').lean();
     if (!post || post.category !== 'opportunity') return res.status(404).json({ success: false, error: 'Opportunity not found' });
+    if (!(await canViewPost(post, req.user))) return res.status(404).json({ success: false, error: 'Opportunity not found' });
     const alumni = await User.findById(post.authorId).select('role').lean();
     if (!alumni || alumni.role !== 'alumni') return res.status(403).json({ success: false, error: 'This listing is not an alumni opportunity' });
     const conversation = await Conversation.findOne({
@@ -1105,6 +1138,10 @@ async function getOpportunityApplicationStatus(req, res) {
     if (req.user.role !== 'student') return res.status(403).json({ success: false, error: 'Only students can check application status' });
     const postId = req.path.split('/')[2];
     if (!isValidId(postId)) return res.status(400).json({ success: false, error: 'Invalid opportunity' });
+    const post = await Post.findById(postId).select('authorId category visibility').lean();
+    if (!post || post.category !== 'opportunity' || !(await canViewPost(post, req.user))) {
+      return res.status(404).json({ success: false, error: 'Opportunity not found' });
+    }
     const applied = await OpportunityApplication.exists({ postId, studentId: req.user.id });
     return res.json({ success: true, applied: Boolean(applied) });
   } catch (error) {

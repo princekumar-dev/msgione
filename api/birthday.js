@@ -1,5 +1,8 @@
+import { LRUCache } from 'lru-cache';
 import { Birthday, Connection, Notification, Conversation, Message, User } from '../models.js';
 import { sanitizeUserMedia, toAvatarUrl } from './mediaHelper.js';
+
+const birthdayCalendarCache = new LRUCache({ max: 24, ttl: 1000 * 60 * 5 });
 
 export default async function birthdayHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/today')) return getTodayBirthdays(req, res);
@@ -14,6 +17,11 @@ async function getBirthdayCalendar(req, res) {
   try {
     const monthParam = Number(req.query?.month);
     const hasMonth = Number.isInteger(monthParam) && monthParam >= 1 && monthParam <= 12;
+    const cacheKey = hasMonth ? `m:${monthParam}` : 'all';
+    const cached = birthdayCalendarCache.get(cacheKey);
+    if (cached) {
+      return res.json({ success: true, members: cached });
+    }
     const monthFilter = hasMonth ? { $expr: { $eq: [{ $month: '$dateOfBirth' }, monthParam] } } : {};
 
     const [birthdayDocs, users] = await Promise.all([
@@ -30,8 +38,8 @@ async function getBirthdayCalendar(req, res) {
     for (const b of birthdayDocs) {
       const dob = b.dateOfBirth ? new Date(b.dateOfBirth) : null;
       if (!dob || Number.isNaN(dob.getTime())) continue;
-      const birthMonth = dob.getMonth() + 1;
-      const birthDay = dob.getDate();
+      const birthMonth = dob.getUTCMonth() + 1;
+      const birthDay = dob.getUTCDate();
       const u = typeof b.userId === 'object' && b.userId !== null ? b.userId : null;
       const uid = String(u?._id || b.userId || '');
       if (!uid) continue;
@@ -50,8 +58,8 @@ async function getBirthdayCalendar(req, res) {
     for (const u of users) {
       const dob = u.dateOfBirth ? new Date(u.dateOfBirth) : null;
       if (!dob || Number.isNaN(dob.getTime())) continue;
-      const birthMonth = dob.getMonth() + 1;
-      const birthDay = dob.getDate();
+      const birthMonth = dob.getUTCMonth() + 1;
+      const birthDay = dob.getUTCDate();
       if (hasMonth && birthMonth !== monthParam) continue;
       const uid = String(u._id);
       if (byId.has(uid)) continue;
@@ -70,6 +78,7 @@ async function getBirthdayCalendar(req, res) {
     const members = Array.from(byId.values()).sort(
       (a, b) => a.birthDay - b.birthDay || a.name.localeCompare(b.name)
     );
+    birthdayCalendarCache.set(cacheKey, members);
     return res.json({ success: true, members });
   } catch (error) {
     console.error('Birthday calendar load error:', error);
@@ -83,10 +92,10 @@ async function ensureBirthdayNotifications(reqUser, enrichedBirthdays, year) {
     if (!me) return;
 
     const now = new Date();
-    const m = now.getMonth() + 1;
-    const d = now.getDate();
+    const m = now.getUTCMonth() + 1;
+    const d = now.getUTCDate();
     const dob = me.dateOfBirth ? new Date(me.dateOfBirth) : null;
-    const isMyBirthdayByUser = dob && dob.getMonth() + 1 === m && dob.getDate() === d;
+    const isMyBirthdayByUser = dob && dob.getUTCMonth() + 1 === m && dob.getUTCDate() === d;
     const isMyBirthdayInList = enrichedBirthdays.some((b) => b.isSelf);
 
     if (isMyBirthdayByUser || isMyBirthdayInList) {
@@ -147,19 +156,26 @@ async function ensureBirthdayNotifications(reqUser, enrichedBirthdays, year) {
 async function getTodayBirthdays(req, res) {
   try {
     const now = new Date();
-    const month = now.getMonth() + 1;
-    const day = now.getDate();
+    const month = now.getUTCMonth() + 1;
+    const day = now.getUTCDate();
 
-    const [birthdays, connections] = await Promise.all([
+    const todayFilter = {
+      $expr: {
+        $and: [
+          { $eq: [{ $month: '$dateOfBirth' }, month] },
+          { $eq: [{ $dayOfMonth: '$dateOfBirth' }, day] },
+        ],
+      },
+    };
+    const [birthdayRecords, users, connections] = await Promise.all([
       Birthday.find({
-        $expr: {
-          $and: [
-            { $eq: [{ $month: '$dateOfBirth' }, month] },
-            { $eq: [{ $dayOfMonth: '$dateOfBirth' }, day] },
-          ],
-        },
+        ...todayFilter,
+        year: now.getUTCFullYear(),
       })
-        .populate('userId', 'name role profilePhoto department batch updatedAt')
+        .populate('userId', 'name role profilePhoto department batch updatedAt isActive')
+        .lean(),
+      User.find({ isActive: true, dateOfBirth: { $ne: null }, ...todayFilter })
+        .select('name role profilePhoto department batch updatedAt dateOfBirth')
         .lean(),
       Connection.find({
         $or: [{ requesterId: req.user.id }, { recipientId: req.user.id }],
@@ -167,12 +183,34 @@ async function getTodayBirthdays(req, res) {
       }).lean(),
     ]);
 
+    const birthdayByUser = new Map();
+    birthdayRecords.forEach((birthday) => {
+      const uid = birthday.userId
+        ? String(typeof birthday.userId === 'object' ? birthday.userId._id : birthday.userId)
+        : '';
+      if (uid && birthday.userId?.isActive !== false) birthdayByUser.set(uid, birthday);
+    });
+    users.forEach((user) => {
+      const uid = String(user._id);
+      if (!birthdayByUser.has(uid)) {
+        birthdayByUser.set(uid, {
+          userId: user,
+          userName: user.name,
+          userPhoto: user.profilePhoto,
+          dateOfBirth: user.dateOfBirth,
+          wishesSent: [],
+          updatedAt: user.updatedAt,
+          createdAt: user.createdAt,
+        });
+      }
+    });
+
     const connectedIds = new Set();
     connections.forEach((c) => {
       connectedIds.add(String(c.requesterId) === req.user.id ? String(c.recipientId) : String(c.requesterId));
     });
 
-    const enriched = birthdays.map((b) => {
+    const enriched = Array.from(birthdayByUser.values()).map((b) => {
       const uid = typeof b.userId === 'object' && b.userId !== null ? String(b.userId._id) : String(b.userId);
       const wishedByMe = Array.isArray(b.wishesSent)
         ? b.wishesSent.some((id) => String(id) === req.user.id)

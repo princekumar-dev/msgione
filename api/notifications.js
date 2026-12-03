@@ -1,4 +1,7 @@
+import { LRUCache } from 'lru-cache';
 import { Notification } from '../models.js';
+
+const notifCountCache = new LRUCache({ max: 500, ttl: 1000 * 8 });
 
 export default async function notificationsRouter(req, res) {
   const path = req.path.replace('/api/notifications', '');
@@ -27,7 +30,12 @@ async function getNotifications(req, res) {
 
 async function getCount(req, res) {
   try {
-    const unread = await Notification.find({ userId: req.user.id, read: false })
+    const userId = String(req.user.id);
+    const cached = notifCountCache.get(userId);
+    if (cached) {
+      return res.json(cached);
+    }
+    const unread = await Notification.find({ userId, read: false })
       .select('type')
       .lean();
     let birthday = 0;
@@ -42,11 +50,13 @@ async function getCount(req, res) {
         other += 1;
       }
     }
-    return res.json({
+    const payload = {
       success: true,
       unreadCount: unread.length,
       counts: { birthday, requests, other },
-    });
+    };
+    notifCountCache.set(userId, payload);
+    return res.json(payload);
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to get count' });
   }
@@ -61,6 +71,7 @@ async function markRead(req, res) {
       { _id: notifId, userId: req.user.id },
       { read: true }
     );
+    notifCountCache.delete(String(req.user.id));
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to mark read' });

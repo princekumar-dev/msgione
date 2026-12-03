@@ -5,6 +5,7 @@ import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
 import { getRoleLabel, getRoleColor, isBirthdayToday } from '../utils/auth.js';
 import { encryptText } from '../utils/e2ee.js';
+import MsgiSwipeButton from './MsgiSwipeButton.jsx';
 
 function renderHighlightedText(text, query) {
   if (!text || !query || !query.trim()) return text;
@@ -480,18 +481,28 @@ export default function PostCard({ post, currentUser, highlightQuery = '' }) {
       {(canApply || post.category === 'event') && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F7F8F5] px-3 py-2.5 dark:bg-slate-800/60">
           {post.category === 'event' && (
-            <button
-              type="button"
-              onClick={handleRSVP}
-              disabled={rsvping}
-              className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-60 ${hasRsvped
-                  ? 'bg-[#387E89]/10 text-[#2D6D76] dark:text-[#8DD7CF]'
-                  : 'bg-white text-[#26363A] hover:bg-[#E9F3F1] dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-700'
-                }`}
-            >
-              <CalendarCheck className="h-4 w-4" />
-              {rsvping ? 'Updating…' : hasRsvped ? 'Attending' : 'RSVP · Attend'}
-            </button>
+            hasRsvped ? (
+              <button
+                type="button"
+                onClick={handleRSVP}
+                disabled={rsvping}
+                className="inline-flex items-center gap-1.5 h-9 rounded-full px-3.5 text-xs font-bold bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100/70 transition-colors disabled:opacity-60 dark:from-emerald-950/40 dark:to-teal-950/30 dark:border-emerald-800 dark:text-emerald-300"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {rsvping ? 'Updating…' : 'Attending · Tap to cancel'}
+              </button>
+            ) : (
+              <MsgiSwipeButton
+                onConfirm={handleRSVP}
+                label="Slide to RSVP"
+                confirmLabel="Release to Attend"
+                loadingLabel="Updating…"
+                loading={rsvping}
+                icon={CalendarCheck}
+                variant="project"
+                className="flex-1 sm:flex-initial min-w-[185px] sm:min-w-[215px]"
+              />
+            )
           )}
           {post.category === 'event' && (
             <div className="flex items-center gap-2">
@@ -509,16 +520,17 @@ export default function PostCard({ post, currentUser, highlightQuery = '' }) {
             </div>
           )}
           {canApply && (
-            <div className="flex flex-col items-start gap-1">
-              <button
-                type="button"
-                onClick={handleApply}
-                disabled={applying || applied}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#387E89] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#2D6D76] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {applied ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-                {applying ? 'Sharing profile…' : applied ? 'Profile shared' : 'Apply · Share profile'}
-              </button>
+            <div className="flex flex-col items-start gap-1 w-full sm:w-auto">
+              <MsgiSwipeButton
+                onConfirm={handleApply}
+                label="Slide to Apply · Share"
+                confirmLabel="Release to Share Profile"
+                loadingLabel="Sharing profile…"
+                completedLabel="Profile shared"
+                loading={applying}
+                completed={applied}
+                icon={Send}
+              />
               {applyError && <p className="max-w-xs text-[10px] text-amber-700 dark:text-amber-300">{applyError}</p>}
             </div>
           )}

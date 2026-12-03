@@ -1,5 +1,8 @@
-import { Story, User, Conversation, Message, Notification } from '../models.js';
+import { LRUCache } from 'lru-cache';
+import { Story, User, Conversation, Message, Notification, MediaAsset } from '../models.js';
 import { fetchUserMediaProfiles, sanitizeAuthorAvatar, sanitizeStoryMedia, toAvatarUrl } from './mediaHelper.js';
+
+const storiesCache = new LRUCache({ max: 10, ttl: 1000 * 15 });
 
 export default async function storiesHandler(req, res) {
   if (req.method === 'GET') return getStories(req, res);
@@ -13,6 +16,10 @@ export default async function storiesHandler(req, res) {
 
 async function getStories(req, res) {
   try {
+    const cached = storiesCache.get('active');
+    if (cached) {
+      return res.json({ success: true, stories: cached });
+    }
     const now = new Date();
     const stories = await Story.aggregate([
       { $match: { expiresAt: { $gt: now } } },
@@ -48,6 +55,7 @@ async function getStories(req, res) {
       });
     });
 
+    storiesCache.set('active', enriched);
     return res.json({
       success: true,
       stories: enriched,
@@ -68,13 +76,14 @@ async function createStory(req, res) {
     const author = await User.findById(req.user.id).select('name role profilePhoto updatedAt').lean();
     if (!author) return res.status(404).json({ success: false, error: 'Author not found' });
 
+    const isDataImage = typeof mediaUrl === 'string' && mediaUrl.startsWith('data:image/');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const story = await Story.create({
       authorId: req.user.id,
       authorName: author.name,
       authorRole: author.role,
       authorPhoto: toAvatarUrl(author._id, author.profilePhoto, author.updatedAt),
-      mediaUrl,
+      mediaUrl: isDataImage ? 'data:image/' : mediaUrl,
       mediaType: mediaUrl ? (mediaType === 'video' ? 'video' : 'image') : 'text',
       caption: caption.trim(),
       bgGradient: bgGradient || 'from-slate-900 via-violet-900 to-slate-800',
@@ -86,6 +95,16 @@ async function createStory(req, res) {
       viewers: [req.user.id],
     });
 
+    if (isDataImage) {
+      await MediaAsset.create({
+        kind: 'story',
+        recordId: story._id,
+        mediaIndex: 0,
+        dataUrl: mediaUrl,
+      });
+    }
+
+    storiesCache.clear();
     return res.status(201).json({ success: true, story: sanitizeStoryMedia(story) });
   } catch (err) {
     console.error('Create story error:', err);
@@ -200,7 +219,11 @@ async function deleteStory(req, res) {
     if (String(story.authorId) !== String(req.user.id)) {
       return res.status(403).json({ success: false, error: 'Not authorized to delete this story' });
     }
-    await Story.findByIdAndDelete(storyId);
+    await Promise.all([
+      Story.findByIdAndDelete(storyId),
+      MediaAsset.deleteMany({ kind: 'story', recordId: storyId }),
+    ]);
+    storiesCache.clear();
     return res.json({ success: true });
   } catch (err) {
     console.error('Delete story error:', err);

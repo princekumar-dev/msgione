@@ -807,7 +807,7 @@ export default function Dashboard({ user }) {
                   const bName = bUser?.name || b.userName || 'Campus Member';
                   const bPhoto = bUser?.profilePhoto || b.userPhoto;
                   return (
-                    <div key={b._id} className="flex items-center justify-between gap-2">
+                    <div key={b._id || bId || bName} className="flex items-center justify-between gap-2">
                       <Link to={bId ? `/profile/${bId}` : '#'} className="flex items-center gap-2 min-w-0">
                         {bPhoto ? (
                           <img src={bPhoto} alt={bName} loading="lazy" decoding="async" className="w-8 h-8 rounded-full object-cover border border-[#F5C6D6] flex-shrink-0" />

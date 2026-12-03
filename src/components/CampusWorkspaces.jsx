@@ -7,6 +7,7 @@ import GlassPanel from './GlassPanel.jsx';
 import { MsgiSelect } from './MsgiSelect.jsx';
 import { useToast } from './ToastContext.jsx';
 import StaffOpportunityModal from './StaffOpportunityModal.jsx';
+import MsgiSwipeButton from './MsgiSwipeButton.jsx';
 import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 
 const fieldClass = 'w-full rounded-xl border border-[#E5EAE7] bg-[#F7F8F5] px-3 py-2.5 text-sm text-[#26363A] placeholder:text-slate-400 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800';
@@ -965,14 +966,16 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                                   placeholder="Note for student & faculty..."
                                   className={`${fieldClass} ${pledgeForm.kind !== 'cash' ? 'sm:col-span-2' : ''}`}
                                 />
-                                <button
-                                  type="button"
-                                  disabled={saving === `pledge-${reqItem._id}`}
-                                  onClick={() => submitPledge(reqItem)}
-                                  className={buttonClass}
-                                >
-                                  Sponsor &amp; Chat
-                                </button>
+                                <MsgiSwipeButton
+                                  onConfirm={() => submitPledge(reqItem)}
+                                  label="Slide to Sponsor & Chat"
+                                  confirmLabel="Release to Sponsor"
+                                  loadingLabel="Recording…"
+                                  loading={saving === `pledge-${reqItem._id}`}
+                                  icon={Coins}
+                                  variant="sponsor"
+                                  className="sm:col-span-full"
+                                />
                               </div>
                             )}
                           </div>
@@ -1331,18 +1334,23 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                     </div>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E5EAE7] pt-3 dark:border-slate-800">
-                    <button
-                      type="button"
-                      disabled={Boolean(opening.myInterest) || saving === `interest-${opening._id}`}
-                      onClick={() => runAction(
-                        `interest-${opening._id}`,
-                        () => apiClient.post(`/api/campus/openings/${opening._id}/interest`, {}),
-                        'Interest sent! Faculty has been notified and can shortlist or message you.'
-                      )}
-                      className={buttonClass}
-                    >
-                      <Users className="h-3.5 w-3.5" /> {opening.myInterest ? (interestStatus === 'shortlisted' ? 'Shortlisted ✓' : 'Interest Sent ✓') : 'I am interested'}
-                    </button>
+                    <MsgiSwipeButton
+                      onConfirm={() =>
+                        runAction(
+                          `interest-${opening._id}`,
+                          () => apiClient.post(`/api/campus/openings/${opening._id}/interest`, {}),
+                          'Interest sent! Faculty has been notified and can shortlist or message you.'
+                        )
+                      }
+                      label="Slide if Interested"
+                      confirmLabel="Release to Send Interest"
+                      loadingLabel="Sending…"
+                      completedLabel={interestStatus === 'shortlisted' ? 'Shortlisted' : 'Interest Sent'}
+                      loading={saving === `interest-${opening._id}`}
+                      completed={Boolean(opening.myInterest)}
+                      icon={Users}
+                      variant="project"
+                    />
                     {opening.facultyId?._id && (
                       <button
                         type="button"

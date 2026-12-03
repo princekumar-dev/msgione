@@ -64,14 +64,23 @@ async function sendConnection(req, res) {
       if (conn.status === 'accepted') return res.status(409).json({ success: false, error: 'Already connected' });
       if (conn.status === 'pending') return res.status(409).json({ success: false, error: 'Connection request already pending' });
       if (conn.status === 'blocked') return res.status(403).json({ success: false, error: 'Connection blocked' });
+      if (conn.status === 'rejected') {
+        conn.requesterId = req.user.id;
+        conn.recipientId = recipientId;
+        conn.message = message || '';
+        conn.status = 'pending';
+        await conn.save();
+      }
     }
 
-    conn = await Connection.create({
-      requesterId: req.user.id,
-      recipientId,
-      status: 'pending',
-      message: message || '',
-    });
+    if (!conn) {
+      conn = await Connection.create({
+        requesterId: req.user.id,
+        recipientId,
+        status: 'pending',
+        message: message || '',
+      });
+    }
 
     const requester = await User.findById(req.user.id).lean();
     await Notification.create({
@@ -134,6 +143,7 @@ async function respondConnection(req, res) {
 
     return res.json({ success: true, connection: conn });
   } catch (err) {
+    console.error('Respond connection error:', err);
     return res.status(500).json({ success: false, error: 'Failed to respond to connection' });
   }
 }

@@ -94,13 +94,18 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Slow request logging
+// Request timing & slow request logging
 app.use((req, res, next) => {
-  const start = Date.now();
-  res.on('finish', () => {
-    const ms = Date.now() - start;
-    if (ms > 1000) console.warn(`Slow request: ${req.method} ${req.originalUrl} - ${ms}ms`);
-  });
+  const start = process.hrtime.bigint();
+  const origWriteHead = res.writeHead;
+  res.writeHead = function (...args) {
+    if (!res.headersSent) {
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+      res.setHeader('Server-Timing', `app;dur=${ms.toFixed(1)}`);
+      if (ms > 1000) console.warn(`Slow request: ${req.method} ${req.originalUrl} - ${ms.toFixed(0)}ms`);
+    }
+    return origWriteHead.apply(this, args);
+  };
   next();
 });
 
@@ -126,11 +131,6 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data: https:; img-src 'self' data: https:; connect-src 'self' https: ws: wss:;");
   next();
 });
-
-// Serve static files
-import path from 'path';
-const publicDir = path.join(process.cwd(), 'public');
-app.use(express.static(publicDir));
 
 // Health check
 app.get('/', (req, res) => {
@@ -168,6 +168,11 @@ app.use('/api/birthday', birthdayHandler);
 app.use('/api/stories', storiesHandler);
 app.use('/api/campus', campusHandler);
 app.use('/api/media', mediaHandler);
+
+// Serve static files after API routes so /api/* never hits disk stat()
+import path from 'path';
+const publicDir = path.join(process.cwd(), 'public');
+app.use(express.static(publicDir));
 
 // Connect to MongoDB and start server
 connectToDatabase()

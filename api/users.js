@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import sharp from 'sharp';
 import { LRUCache } from 'lru-cache';
-import { User, Connection, Birthday, Post, Story, SkillEndorsement } from '../models.js';
+import { User, UserMedia, Connection, Birthday, Post, Story, SkillEndorsement } from '../models.js';
 import { getAlumniBadgeSummaries } from './campus.js';
 import {
   attachPostUserMedia,
@@ -21,7 +21,7 @@ const mediaCache = new LRUCache({
   sizeCalculation: (entry) => entry.buf.byteLength,
   ttl: 1000 * 60 * 15,
 });
-const searchCache = new LRUCache({ max: 200, ttl: 1000 * 20 });
+const searchCache = new LRUCache({ max: 400, ttl: 1000 * 45 });
 
 export default async function usersHandler(req, res) {
   if (req.method === 'GET' && req.path.match(/\/avatar\/([^\/]+)$/)) return serveUserMedia(req, res, 'profilePhoto');
@@ -40,12 +40,22 @@ async function serveUserMedia(req, res, field) {
   try {
     const userId = req.path.split('/').pop();
     const version = typeof req.query.v === 'string' && req.query.v ? req.query.v : 'current';
-    const cacheKey = `${field}:${userId}:${version}`;
-    let cached = mediaCache.get(cacheKey);
+    const requestedWidth = Number(req.query.w);
+    const defaultDim = field === 'profilePhoto' ? { width: 512, height: 512 } : { width: 1800, height: 1200 };
+    const targetWidth = Number.isFinite(requestedWidth) && requestedWidth > 0
+      ? Math.min(defaultDim.width, Math.max(64, Math.round(requestedWidth)))
+      : defaultDim.width;
+    const cacheKey = `${field}:${userId}:${version}:${targetWidth}`;
+    const fallbackKey = `${field}:${userId}:latest:${targetWidth}`;
+    let cached = mediaCache.get(cacheKey) || (version === 'current' ? mediaCache.get(fallbackKey) : null);
 
     if (!cached) {
-      const user = await User.findById(userId).select(`${field} updatedAt`).lean();
-      const raw = user?.[field];
+      const mediaDoc = await UserMedia.findOne({ userId, field }).select('dataUrl updatedAt').lean();
+      let raw = mediaDoc?.dataUrl;
+      if (!raw) {
+        const user = await User.findById(userId).select(`${field} updatedAt`).lean();
+        raw = user?.[field];
+      }
       if (!raw) return res.status(404).end();
 
       if (raw.startsWith('http://') || raw.startsWith('https://')) {
@@ -63,8 +73,8 @@ async function serveUserMedia(req, res, field) {
       let contentType = mime;
       if (mime !== 'image/gif' && mime !== 'image/svg+xml') {
         const dimensions = field === 'profilePhoto'
-          ? { width: 512, height: 512 }
-          : { width: 1800, height: 1200 };
+          ? { width: targetWidth, height: targetWidth }
+          : { width: targetWidth, height: Math.round(targetWidth * 0.67) };
         buf = await sharp(original, { limitInputPixels: 40000000 })
           .rotate()
           .resize({ ...dimensions, fit: 'inside', withoutEnlargement: true })
@@ -76,6 +86,7 @@ async function serveUserMedia(req, res, field) {
       const etag = `"${createHash('sha256').update(buf).digest('hex')}"`;
       cached = { mime: contentType, buf, etag };
       mediaCache.set(cacheKey, cached);
+      mediaCache.set(fallbackKey, cached);
     }
 
     res.setHeader(
@@ -128,11 +139,12 @@ async function searchUsers(req, res) {
     const filter = { isActive: true, _id: { $ne: selfObjId } };
 
     if (q) {
+      const safeQ = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
-        { name: { $regex: q, $options: 'i' } },
-        { email: { $regex: q, $options: 'i' } },
-        { department: { $regex: q, $options: 'i' } },
-        ...(q.match(/^\d+$/) ? [{ rollNumber: q }, { batch: q }] : []),
+        { name: { $regex: safeQ, $options: 'i' } },
+        { email: { $regex: safeQ, $options: 'i' } },
+        { department: { $regex: safeQ, $options: 'i' } },
+        ...(String(q).match(/^\d+$/) ? [{ rollNumber: q }, { batch: q }] : []),
       ];
     }
     if (role) filter.role = role;
@@ -312,6 +324,39 @@ async function updateProfile(req, res) {
       delete set.coverPhoto;
     }
     set.updatedAt = new Date();
+    const versionMs = set.updatedAt.getTime();
+    const mediaTasks = [];
+    if (typeof set.profilePhoto === 'string') {
+      if (set.profilePhoto.startsWith('data:image/')) {
+        mediaTasks.push(
+          UserMedia.findOneAndUpdate(
+            { userId: req.user.id, field: 'profilePhoto' },
+            { $set: { dataUrl: set.profilePhoto } },
+            { upsert: true }
+          )
+        );
+        set.profilePhoto = `/api/users/avatar/${req.user.id}?v=${versionMs}`;
+      } else if (set.profilePhoto === '') {
+        mediaTasks.push(UserMedia.deleteOne({ userId: req.user.id, field: 'profilePhoto' }));
+      }
+    }
+    if (typeof set.coverPhoto === 'string') {
+      if (set.coverPhoto.startsWith('data:image/')) {
+        mediaTasks.push(
+          UserMedia.findOneAndUpdate(
+            { userId: req.user.id, field: 'coverPhoto' },
+            { $set: { dataUrl: set.coverPhoto } },
+            { upsert: true }
+          )
+        );
+        set.coverPhoto = `/api/users/cover/${req.user.id}?v=${versionMs}`;
+      } else if (set.coverPhoto === '') {
+        mediaTasks.push(UserMedia.deleteOne({ userId: req.user.id, field: 'coverPhoto' }));
+      }
+    }
+    if (mediaTasks.length > 0) {
+      await Promise.all(mediaTasks);
+    }
 
     const existingUser = await User.findById(req.user.id).select('department profession role').lean();
     if (!existingUser) return res.status(404).json({ success: false, error: 'User not found' });
@@ -331,8 +376,16 @@ async function updateProfile(req, res) {
     const user = await User.findByIdAndUpdate(req.user.id, { $set: set }, { new: true }).select('-password').lean();
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
 
-    if (set.profilePhoto !== undefined) mediaCache.delete(`profilePhoto:${req.user.id}`);
-    if (set.coverPhoto !== undefined) mediaCache.delete(`coverPhoto:${req.user.id}`);
+    if (set.profilePhoto !== undefined) {
+      for (const k of mediaCache.keys()) {
+        if (k.startsWith(`profilePhoto:${req.user.id}:`)) mediaCache.delete(k);
+      }
+    }
+    if (set.coverPhoto !== undefined) {
+      for (const k of mediaCache.keys()) {
+        if (k.startsWith(`coverPhoto:${req.user.id}:`)) mediaCache.delete(k);
+      }
+    }
     searchCache.clear();
 
     // Sync denormalized author fields on existing posts, stories, and birthdays

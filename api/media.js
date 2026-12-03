@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { LRUCache } from 'lru-cache';
-import { Post, Story } from '../models.js';
+import { Post, Story, MediaAsset } from '../models.js';
 import { verifySignedMediaUrl } from './mediaHelper.js';
 
 const mediaCache = new LRUCache({
@@ -26,18 +26,28 @@ export default async function mediaHandler(req, res) {
   }
 
   try {
-    const cacheKey = `${kind}:${recordId}:${mediaIndex}`;
+    const requestedWidth = Number(req.query.w);
+    const targetWidth = Number.isFinite(requestedWidth) && requestedWidth > 0
+      ? Math.min(1440, Math.max(120, Math.round(requestedWidth)))
+      : 1440;
+    const cacheKey = `${kind}:${recordId}:${mediaIndex}:${targetWidth}`;
     let cached = mediaCache.get(cacheKey);
     if (!cached) {
-      let dataUrl;
-      if (kind === 'post') {
-        const post = await Post.findById(recordId).select('media').lean();
-        dataUrl = post?.media?.[mediaIndex]?.url;
-      } else {
-        if (mediaIndex !== 0) return res.status(404).end();
-        const story = await Story.findById(recordId).select('mediaUrl expiresAt').lean();
+      const asset = await MediaAsset.findOne({ kind, recordId, mediaIndex }).select('dataUrl').lean();
+      let dataUrl = asset?.dataUrl;
+      if (!dataUrl) {
+        if (kind === 'post') {
+          const post = await Post.findById(recordId).select('media').lean();
+          dataUrl = post?.media?.[mediaIndex]?.url;
+        } else {
+          if (mediaIndex !== 0) return res.status(404).end();
+          const story = await Story.findById(recordId).select('mediaUrl expiresAt').lean();
+          if (!story || story.expiresAt <= new Date()) return res.status(404).end();
+          dataUrl = story.mediaUrl;
+        }
+      } else if (kind === 'story') {
+        const story = await Story.findById(recordId).select('expiresAt').lean();
         if (!story || story.expiresAt <= new Date()) return res.status(404).end();
-        dataUrl = story.mediaUrl;
       }
 
       const source = typeof dataUrl === 'string'
@@ -54,7 +64,7 @@ export default async function mediaHandler(req, res) {
         if (contentType !== 'image/gif' && contentType !== 'image/svg+xml') {
           buffer = await sharp(original, { limitInputPixels: 40000000 })
             .rotate()
-            .resize({ width: 1440, height: 1920, fit: 'inside', withoutEnlargement: true })
+            .resize({ width: targetWidth, height: Math.round(targetWidth * 1.35), fit: 'inside', withoutEnlargement: true })
             .webp({ quality: 78, effort: 2 })
             .toBuffer();
           contentType = 'image/webp';

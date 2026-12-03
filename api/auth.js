@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { User } from '../models.js';
-import { generateToken } from '../lib/auth.js';
+import { generateToken, verifyToken } from '../lib/auth.js';
 import { sanitizeUserMedia, toAvatarUrl, toCoverUrl } from './mediaHelper.js';
 
 export default async function authHandler(req, res) {
@@ -18,7 +18,17 @@ async function handleLogin(req, res) {
       return res.status(400).json({ success: false, error: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const [user] = await User.aggregate([
+      { $match: { email: email.toLowerCase() } },
+      { $limit: 1 },
+      {
+        $addFields: {
+          hasProfilePhoto: { $ne: [{ $ifNull: ['$profilePhoto', ''] }, ''] },
+          hasCoverPhoto: { $ne: [{ $ifNull: ['$coverPhoto', ''] }, ''] },
+        },
+      },
+      { $project: { profilePhoto: 0, coverPhoto: 0 } },
+    ]);
     if (!user) {
       return res.status(401).json({ success: false, error: 'Invalid email or password' });
     }
@@ -58,8 +68,8 @@ async function handleLogin(req, res) {
         employeeId: user.employeeId,
         graduationYear: user.graduationYear,
         phoneNumber: user.phoneNumber,
-        profilePhoto: toAvatarUrl(user._id, user.profilePhoto, user.updatedAt),
-        coverPhoto: toCoverUrl(user._id, user.coverPhoto, user.updatedAt),
+        profilePhoto: toAvatarUrl(user._id, user.hasProfilePhoto ? '1' : '', user.updatedAt),
+        coverPhoto: toCoverUrl(user._id, user.hasCoverPhoto ? '1' : '', user.updatedAt),
         bio: user.bio,
         skills: user.skills,
         interests: user.interests,
@@ -87,7 +97,7 @@ async function handleSignup(req, res) {
       return res.status(400).json({ success: false, error: 'Email, password, name and role are required' });
     }
 
-    if (!['student', 'faculty', 'alumni', 'admin'].includes(role)) {
+    if (!['student', 'faculty', 'alumni'].includes(role)) {
       return res.status(400).json({ success: false, error: 'Invalid role' });
     }
     if (role === 'alumni' && !String(rollNumber || '').trim()) {
@@ -139,8 +149,8 @@ async function handleSignup(req, res) {
         employeeId: user.employeeId,
         graduationYear: user.graduationYear,
         phoneNumber: user.phoneNumber,
-        profilePhoto: toAvatarUrl(user._id, user.profilePhoto, user.updatedAt),
-        coverPhoto: toCoverUrl(user._id, user.coverPhoto, user.updatedAt),
+        profilePhoto: toAvatarUrl(user._id, user.hasProfilePhoto ? '1' : '', user.updatedAt),
+        coverPhoto: toCoverUrl(user._id, user.hasCoverPhoto ? '1' : '', user.updatedAt),
         bio: user.bio,
         skills: user.skills,
         interests: user.interests,
@@ -163,12 +173,31 @@ async function handleVerify(req, res) {
       return res.status(401).json({ success: false, error: 'Authentication required' });
     }
     const token = authHeader.split(' ')[1];
-    const decoded = require('jsonwebtoken').verify(token, process.env.JWT_SECRET || 'msgione-default-secret-change-in-production');
-    const user = await User.findById(decoded.id).select('-password').lean();
+    const decoded = verifyToken(token);
+    const mongoose = (await import('mongoose')).default;
+    const matchId = mongoose.Types.ObjectId.isValid(decoded.id)
+      ? new mongoose.Types.ObjectId(decoded.id)
+      : decoded.id;
+    const [user] = await User.aggregate([
+      { $match: { _id: matchId } },
+      { $limit: 1 },
+      {
+        $addFields: {
+          hasProfilePhoto: { $ne: [{ $ifNull: ['$profilePhoto', ''] }, ''] },
+          hasCoverPhoto: { $ne: [{ $ifNull: ['$coverPhoto', ''] }, ''] },
+        },
+      },
+      { $project: { password: 0, profilePhoto: 0, coverPhoto: 0 } },
+    ]);
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, error: 'User not found or deactivated' });
     }
-    return res.json({ success: true, user: sanitizeUserMedia(user) });
+    const normalized = {
+      ...user,
+      profilePhoto: user.hasProfilePhoto ? '1' : '',
+      coverPhoto: user.hasCoverPhoto ? '1' : '',
+    };
+    return res.json({ success: true, user: sanitizeUserMedia(normalized) });
   } catch (err) {
     return res.status(401).json({ success: false, error: 'Invalid token' });
   }

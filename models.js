@@ -91,6 +91,7 @@ const PostSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 PostSchema.index({ authorId: 1, createdAt: -1 });
+PostSchema.index({ authorId: 1, visibility: 1, createdAt: -1 });
 PostSchema.index({ visibility: 1, createdAt: -1 });
 PostSchema.index({ createdAt: -1 });
 
@@ -100,7 +101,7 @@ const ConnectionSchema = new mongoose.Schema({
   recipientId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   status: {
     type: String,
-    enum: ['pending', 'accepted', 'blocked'],
+    enum: ['pending', 'accepted', 'rejected', 'blocked'],
     default: 'pending',
   },
   message: { type: String, maxlength: 300 }, // connection request note
@@ -129,6 +130,7 @@ const ConversationSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 ConversationSchema.index({ participants: 1, updatedAt: -1 });
+ConversationSchema.index({ participants: 1, lastMessageAt: -1 });
 
 // ── Message Schema ──
 const MessageSchema = new mongoose.Schema({
@@ -368,6 +370,21 @@ const DemoDataBatchSchema = new mongoose.Schema({
 }, { timestamps: true });
 DemoDataBatchSchema.index({ expiresAt: 1 });
 
+const UserMediaSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  field: { type: String, enum: ['profilePhoto', 'coverPhoto'], required: true },
+  dataUrl: { type: String, required: true },
+}, { timestamps: true });
+UserMediaSchema.index({ userId: 1, field: 1 }, { unique: true });
+
+const MediaAssetSchema = new mongoose.Schema({
+  kind: { type: String, enum: ['post', 'story'], required: true },
+  recordId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  mediaIndex: { type: Number, default: 0 },
+  dataUrl: { type: String, required: true },
+}, { timestamps: true });
+MediaAssetSchema.index({ kind: 1, recordId: 1, mediaIndex: 1 }, { unique: true });
+
 for (const schema of [
   UserSchema,
   PostSchema,
@@ -412,6 +429,11 @@ if (mongoose.models.MentorshipRequest) delete mongoose.models.MentorshipRequest;
 if (mongoose.models.OpportunityApplication) delete mongoose.models.OpportunityApplication;
 if (mongoose.models.EndorsementRequest) delete mongoose.models.EndorsementRequest;
 if (mongoose.models.DemoDataBatch) delete mongoose.models.DemoDataBatch;
+if (mongoose.models.UserMedia) delete mongoose.models.UserMedia;
+if (mongoose.models.MediaAsset) delete mongoose.models.MediaAsset;
+
+export const UserMedia = mongoose.model('UserMedia', UserMediaSchema);
+export const MediaAsset = mongoose.model('MediaAsset', MediaAssetSchema);
 
 export const User = mongoose.model('User', UserSchema);
 export const Post = mongoose.model('Post', PostSchema);

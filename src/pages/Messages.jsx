@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import {
   Send,
@@ -33,6 +34,51 @@ import { useToast } from '../components/ToastContext.jsx';
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀', '🌟', '✨'];
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👏'];
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const CHAT_CACHE_PREFIX = 'msgione_chat_cache_v1_';
+
+function readChatCache(userId) {
+  if (!userId) return { conversations: [], messagesByConv: {} };
+  try {
+    const raw = localStorage.getItem(`${CHAT_CACHE_PREFIX}${userId}`);
+    if (!raw) return { conversations: [], messagesByConv: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      conversations: Array.isArray(parsed?.conversations) ? parsed.conversations : [],
+      messagesByConv: parsed?.messagesByConv && typeof parsed.messagesByConv === 'object' ? parsed.messagesByConv : {},
+    };
+  } catch {
+    return { conversations: [], messagesByConv: {} };
+  }
+}
+
+function writeChatCache(userId, conversations, messagesByConv) {
+  if (!userId) return;
+  try {
+    const trimmedConvs = (conversations || []).slice(0, 30);
+    const trimmedMsgs = {};
+    trimmedConvs.slice(0, 15).forEach((conv) => {
+      const list = messagesByConv?.[conv._id];
+      if (Array.isArray(list) && list.length > 0) {
+        trimmedMsgs[conv._id] = list.slice(-25).map((m) => ({
+          ...m,
+          // Keep media metadata only in localStorage to avoid exceeding storage quota
+          media: Array.isArray(m.media)
+            ? m.media.map((item) => ({
+              ...item,
+              url: typeof item.url === 'string' && item.url.startsWith('data:') ? '' : item.url,
+            }))
+            : [],
+        }));
+      }
+    });
+    localStorage.setItem(
+      `${CHAT_CACHE_PREFIX}${userId}`,
+      JSON.stringify({ conversations: trimmedConvs, messagesByConv: trimmedMsgs })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export default function Messages({ user }) {
   const { showToast } = useToast();
@@ -40,11 +86,17 @@ export default function Messages({ user }) {
   const [searchParams] = useSearchParams();
   const targetUserId = searchParams.get('user');
   const currentUserId = user?.id || user?._id;
-  const [conversations, setConversations] = useState([]);
+  const initialCache = readChatCache(currentUserId);
+  const [conversations, setConversations] = useState(initialCache.conversations);
   const [connections, setConnections] = useState([]);
   const [directoryUsers, setDirectoryUsers] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [loadingMessagesConvId, setLoadingMessagesConvId] = useState(null);
+  const [hasMoreByConv, setHasMoreByConv] = useState({});
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const messagesByConvRef = useRef(initialCache.messagesByConv);
+  const prefetchedConvsRef = useRef(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [brokenAvatars, setBrokenAvatars] = useState({});
@@ -53,6 +105,7 @@ export default function Messages({ user }) {
   const lastTypingSentRef = useRef(0);
   const stopTypingTimerRef = useRef(null);
   const [activeMsgMenu, setActiveMsgMenu] = useState(null); // { id, mode: 'dropdown' | 'longpress' }
+  const [reactionBarPos, setReactionBarPos] = useState(null);
   const [editingMsg, setEditingMsg] = useState(null); // { _id, text }
   const [replyingTo, setReplyingTo] = useState(null); // { messageId, senderName, text }
   const longPressTimerRef = useRef(null);
@@ -63,7 +116,7 @@ export default function Messages({ user }) {
   const [selectedGroupMembers, setSelectedGroupMembers] = useState([]);
   const [input, setInput] = useState('');
   const [media, setMedia] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialCache.conversations.length === 0);
   const [sending, setSending] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const messagesEndRef = useRef(null);
@@ -74,11 +127,25 @@ export default function Messages({ user }) {
 
   useEffect(() => {
     conversationsRef.current = conversations;
-  }, [conversations]);
+    if (currentUserId && conversations.length > 0) {
+      writeChatCache(currentUserId, conversations, messagesByConvRef.current);
+    }
+  }, [conversations, currentUserId]);
 
   useEffect(() => {
     activeConvIdRef.current = activeConvId;
   }, [activeConvId]);
+
+  const updateConvMessagesCache = useCallback(
+    (convId, nextList) => {
+      if (!convId || !Array.isArray(nextList)) return;
+      messagesByConvRef.current[convId] = nextList;
+      if (currentUserId) {
+        writeChatCache(currentUserId, conversationsRef.current, messagesByConvRef.current);
+      }
+    },
+    [currentUserId]
+  );
 
   const scrollToBottom = useCallback(() => {
     setTimeout(() => {
@@ -152,7 +219,25 @@ export default function Messages({ user }) {
             return conv;
           })
         );
-        setConversations(list);
+        setConversations((prev) => {
+          const prevById = new Map(prev.map((c) => [c._id, c]));
+          const mergedList = list.map((incoming) => {
+            const existing = prevById.get(incoming._id);
+            const existingTs = existing?.lastMessageAt ? new Date(existing.lastMessageAt).getTime() : 0;
+            const incomingTs = incoming?.lastMessageAt ? new Date(incoming.lastMessageAt).getTime() : 0;
+            if (existing && existingTs > incomingTs && existing.lastMessage) {
+              return {
+                ...incoming,
+                lastMessage: existing.lastMessage,
+                lastMessageAt: existing.lastMessageAt,
+              };
+            }
+            return incoming;
+          });
+          return mergedList.sort(
+            (a, b) => new Date(b.lastMessageAt || b.updatedAt || 0) - new Date(a.lastMessageAt || a.updatedAt || 0)
+          );
+        });
         if (id && id !== 'messages') {
           setActiveConvId(id);
         } else if (targetUserId) {
@@ -188,10 +273,14 @@ export default function Messages({ user }) {
     }
   }, [id, targetUserId, showToast, getE2eeOpts]);
 
-  const loadMessages = useCallback(async (convId, shouldScroll = false) => {
+  const loadMessages = useCallback(async (convId, shouldScroll = false, options = {}) => {
     if (!convId) return;
+    const { isBackgroundPrefetch = false } = options;
+    if (!isBackgroundPrefetch && !messagesByConvRef.current[convId]?.length) {
+      setLoadingMessagesConvId(convId);
+    }
     try {
-      const res = await apiClient.get(`/api/messages/conversation/${convId}/messages`, { cache: false });
+      const res = await apiClient.get(`/api/messages/conversation/${convId}/messages?limit=50`, { cache: false });
       if (res.success) {
         const convObj = conversationsRef.current.find((c) => c._id === convId);
         const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
@@ -204,38 +293,123 @@ export default function Messages({ user }) {
           }))
         );
 
-        let hasNewIncoming = false;
-        setMessages((prev) => {
-          const pendingOptimistic = prev.filter((m) => m._optimistic);
-          const merged = pendingOptimistic.length > 0 ? [...decrypted, ...pendingOptimistic] : decrypted;
-          const prevLastId = prev[prev.length - 1]?._id;
-          const nextLastId = merged[merged.length - 1]?._id;
-          if (merged.length > prev.length || (nextLastId && nextLastId !== prevLastId)) {
-            hasNewIncoming = true;
-          }
-          // Skip redundant state update if lengths, last IDs, and readBy counts match
-          if (
-            prev.length === merged.length &&
-            prevLastId === nextLastId &&
-            prev.every((m, idx) => (m.readBy?.length || 0) === (merged[idx]?.readBy?.length || 0))
-          ) {
-            return prev;
-          }
-          return merged;
-        });
+        setHasMoreByConv((prev) => ({ ...prev, [convId]: Boolean(res.hasMore) }));
+        const prevCached = messagesByConvRef.current[convId] || [];
+        const pendingOptimistic = prevCached.filter((m) => m._optimistic);
+        const merged = pendingOptimistic.length > 0 ? [...decrypted, ...pendingOptimistic] : decrypted;
+        updateConvMessagesCache(convId, merged);
 
+        if (isBackgroundPrefetch && String(activeConvIdRef.current) !== String(convId)) {
+          return;
+        }
+
+        let hasNewIncoming = false;
+        if (String(activeConvIdRef.current) === String(convId)) {
+          setMessages((prev) => {
+            const prevLastId = prev[prev.length - 1]?._id;
+            const nextLastId = merged[merged.length - 1]?._id;
+            if (merged.length > prev.length || (nextLastId && nextLastId !== prevLastId)) {
+              hasNewIncoming = true;
+            }
+            if (
+              prev.length === merged.length &&
+              prevLastId === nextLastId &&
+              prev.every((m, idx) => (m.readBy?.length || 0) === (merged[idx]?.readBy?.length || 0))
+            ) {
+              return prev;
+            }
+            return merged;
+          });
+        }
+
+        const latestMsg = merged[merged.length - 1];
         setConversations((prev) => {
-          const hadUnread = prev.some((c) => c._id === convId && (c.unreadCount || 0) > 0);
-          if (!hadUnread) return prev;
-          return prev.map((c) => (c._id === convId ? { ...c, unreadCount: 0 } : c));
+          const target = prev.find((c) => c._id === convId);
+          if (!target) return prev;
+          const hadUnread = (target.unreadCount || 0) > 0;
+          const targetTs = target.lastMessageAt ? new Date(target.lastMessageAt).getTime() : 0;
+          const latestTs = latestMsg?.createdAt ? new Date(latestMsg.createdAt).getTime() : 0;
+          const needsLastMsgSync = latestMsg && (latestTs > targetTs || (latestTs === targetTs && target.lastMessage?._id !== latestMsg._id));
+          if (!hadUnread && !needsLastMsgSync) return prev;
+          return prev.map((c) =>
+            c._id === convId
+              ? {
+                ...c,
+                unreadCount: 0,
+                ...(needsLastMsgSync ? { lastMessage: latestMsg, lastMessageAt: latestMsg.createdAt } : {}),
+              }
+              : c
+          );
         });
         window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
         if (shouldScroll || hasNewIncoming) scrollToBottom();
       }
     } catch (e) {
       console.error('Messages error', e);
+    } finally {
+      setLoadingMessagesConvId((prev) => (prev === convId ? null : prev));
     }
-  }, [scrollToBottom, currentUserId, getE2eeOpts]);
+  }, [scrollToBottom, currentUserId, getE2eeOpts, updateConvMessagesCache]);
+
+  const loadOlderMessages = useCallback(async () => {
+    const convId = activeConvIdRef.current;
+    if (!convId || loadingOlder || !hasMoreByConv[convId]) return;
+    const currentList = messagesByConvRef.current[convId] || messages;
+    const oldest = currentList[0]?.createdAt;
+    if (!oldest) return;
+
+    setLoadingOlder(true);
+    try {
+      const container = messagesContainerRef.current;
+      const prevHeight = container?.scrollHeight || 0;
+      const res = await apiClient.get(
+        `/api/messages/conversation/${convId}/messages?limit=50&before=${encodeURIComponent(oldest)}`,
+        { cache: false }
+      );
+      if (res.success) {
+        const convObj = conversationsRef.current.find((c) => c._id === convId);
+        const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
+        const e2eeOpts = getE2eeOpts(convObj);
+        const decryptedOlder = await Promise.all(
+          (res.messages || []).map(async (m) => ({
+            ...m,
+            text: m.text ? await decryptText(m.text, convId, participants, e2eeOpts) : m.text,
+            media: m.media?.length ? await decryptMediaList(m.media, convId, participants, e2eeOpts) : m.media,
+          }))
+        );
+        setHasMoreByConv((prev) => ({ ...prev, [convId]: Boolean(res.hasMore) }));
+        const existingIds = new Set(currentList.map((m) => String(m._id)));
+        const uniqueOlder = decryptedOlder.filter((m) => !existingIds.has(String(m._id)));
+        if (uniqueOlder.length > 0) {
+          const combined = [...uniqueOlder, ...currentList];
+          updateConvMessagesCache(convId, combined);
+          if (String(activeConvIdRef.current) === String(convId)) {
+            setMessages(combined);
+            requestAnimationFrame(() => {
+              if (container) {
+                container.scrollTop = container.scrollHeight - prevHeight;
+              }
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [loadingOlder, hasMoreByConv, messages, currentUserId, getE2eeOpts, updateConvMessagesCache]);
+
+  useEffect(() => {
+    if (!conversations.length) return;
+    const candidates = conversations
+      .filter((c) => c._id !== activeConvId && (c.unreadCount || 0) === 0 && !prefetchedConvsRef.current.has(c._id))
+      .slice(0, 3);
+    candidates.forEach((c) => {
+      prefetchedConvsRef.current.add(c._id);
+      loadMessages(c._id, false, { isBackgroundPrefetch: true });
+    });
+  }, [conversations, activeConvId, loadMessages]);
 
   useEffect(() => {
     loadDirectory();
@@ -244,7 +418,7 @@ export default function Messages({ user }) {
       if (document.visibilityState === 'visible') {
         loadConversations();
       }
-    }, 8000);
+    }, 25000);
     return () => clearInterval(convIv);
   }, [loadDirectory, loadConversations]);
 
@@ -434,15 +608,28 @@ export default function Messages({ user }) {
   }, [currentUserId, getE2eeOpts, loadConversations, scrollToBottom]);
 
   useEffect(() => {
-    if (!activeConvId) return;
+    if (!activeConvId) {
+      setMessages([]);
+      setLoadingMessagesConvId(null);
+      return;
+    }
+    const cached = messagesByConvRef.current[activeConvId];
+    if (Array.isArray(cached) && cached.length > 0) {
+      setMessages(cached);
+      setLoadingMessagesConvId(null);
+      scrollToBottom();
+    } else {
+      setMessages([]);
+      setLoadingMessagesConvId(activeConvId);
+    }
     loadMessages(activeConvId, true);
     const iv = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadMessages(activeConvId, false);
       }
-    }, 4000);
+    }, 15000);
     return () => clearInterval(iv);
-  }, [activeConvId, loadMessages]);
+  }, [activeConvId, loadMessages, scrollToBottom]);
 
   const startOrOpenChat = async (partnerId) => {
     setShowNewChat(false);
@@ -593,6 +780,40 @@ export default function Messages({ user }) {
     setInput(m.text);
   };
 
+  useLayoutEffect(() => {
+    if (!activeMsgMenu?.id) {
+      setReactionBarPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const rowEl = msgRefs.current[activeMsgMenu.id];
+      if (!rowEl) return;
+      const bubbleEl = rowEl.querySelector('.group') || rowEl;
+      const rect = bubbleEl.getBoundingClientRect();
+      const spaceAbove = rect.top - 78;
+      const spaceBelow = window.innerHeight - rect.bottom - 82;
+      const openAbove = spaceAbove >= 56 || spaceAbove >= spaceBelow;
+      const pillWidth = Math.min(286, window.innerWidth - 24);
+      const isRightSide = rect.left + rect.width / 2 > window.innerWidth / 2;
+      let left = isRightSide ? rect.right - pillWidth : rect.left;
+      left = Math.max(12, Math.min(left, window.innerWidth - pillWidth - 12));
+      setReactionBarPos({
+        left,
+        openAbove,
+        ...(openAbove
+          ? { bottom: Math.max(12, window.innerHeight - rect.top + 8) }
+          : { top: Math.min(window.innerHeight - 64, rect.bottom + 8) }),
+      });
+    };
+    updatePos();
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [activeMsgMenu]);
+
   const sendMessage = async (e) => {
     e.preventDefault();
     if (!activeConvId) return;
@@ -653,19 +874,22 @@ export default function Messages({ user }) {
     setMedia([]);
     setReplyingTo(null);
     setEmojiPickerOpen(false);
-    setMessages((prev) => [...prev, optimisticMessage]);
-    setConversations((prev) =>
-      prev.map((c) =>
-        c._id === targetConvId
-          ? { ...c, lastMessage: optimisticMessage, lastMessageAt: nowIso }
-          : c
-      )
-    );
+    setMessages((prev) => {
+      const next = [...prev, optimisticMessage];
+      updateConvMessagesCache(targetConvId, next);
+      return next;
+    });
+    setConversations((prev) => {
+      const target = prev.find((c) => c._id === targetConvId);
+      if (!target) return prev;
+      const updated = { ...target, lastMessage: optimisticMessage, lastMessageAt: nowIso };
+      return [updated, ...prev.filter((c) => c._id !== targetConvId)];
+    });
     scrollToBottom();
 
     setSending(true);
     try {
-      const convObj = conversations.find((c) => c._id === targetConvId);
+      const convObj = conversationsRef.current.find((c) => c._id === targetConvId);
       const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
       const e2eeOpts = getE2eeOpts(convObj);
 
@@ -681,20 +905,31 @@ export default function Messages({ user }) {
       });
       if (res.success && res.message) {
         const localMessage = { ...res.message, text: plainText, media: plainMedia, ...(replyPayload ? { replyTo: replyPayload } : {}) };
-        setMessages((prev) => prev.map((m) => (m._id === tempId ? localMessage : m)));
-        setConversations((prev) =>
-          prev.map((c) =>
-            c._id === targetConvId
-              ? { ...c, lastMessage: localMessage, lastMessageAt: res.message.createdAt }
-              : c
-          )
-        );
+        setMessages((prev) => {
+          const next = prev.map((m) => (m._id === tempId ? localMessage : m));
+          updateConvMessagesCache(targetConvId, next);
+          return next;
+        });
+        setConversations((prev) => {
+          const target = prev.find((c) => c._id === targetConvId);
+          if (!target) return prev;
+          const updated = { ...target, lastMessage: localMessage, lastMessageAt: res.message.createdAt };
+          return [updated, ...prev.filter((c) => c._id !== targetConvId)];
+        });
       } else {
-        setMessages((prev) => prev.filter((m) => m._id !== tempId));
+        setMessages((prev) => {
+          const next = prev.filter((m) => m._id !== tempId);
+          updateConvMessagesCache(targetConvId, next);
+          return next;
+        });
       }
     } catch (e) {
       console.error('Send error', e);
-      setMessages((prev) => prev.filter((m) => m._id !== tempId));
+      setMessages((prev) => {
+        const next = prev.filter((m) => m._id !== tempId);
+        updateConvMessagesCache(targetConvId, next);
+        return next;
+      });
     } finally {
       setSending(false);
     }
@@ -910,18 +1145,16 @@ export default function Messages({ user }) {
                   <button
                     type="button"
                     onClick={() => setGroupMode(false)}
-                    className={`py-1.5 px-2.5 rounded-lg transition-all ${
-                      !groupMode ? 'bg-[#387E89] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-[#387E89]'
-                    }`}
+                    className={`py-1.5 px-2.5 rounded-lg transition-all ${!groupMode ? 'bg-[#387E89] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-[#387E89]'
+                      }`}
                   >
                     Direct Chat
                   </button>
                   <button
                     type="button"
                     onClick={() => setGroupMode(true)}
-                    className={`py-1.5 px-2.5 rounded-lg transition-all ${
-                      groupMode ? 'bg-[#387E89] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-[#387E89]'
-                    }`}
+                    className={`py-1.5 px-2.5 rounded-lg transition-all ${groupMode ? 'bg-[#387E89] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-[#387E89]'
+                      }`}
                   >
                     + Group Channel
                   </button>
@@ -954,11 +1187,10 @@ export default function Messages({ user }) {
                       return (
                         <label
                           key={p._id}
-                          className={`flex items-center justify-between gap-2.5 p-2 rounded-xl border cursor-pointer transition-all ${
-                            checked
-                              ? 'bg-[#EAF3F2]/80 border-[#387E89]/50 dark:bg-[#387E89]/20 dark:border-[#387E89]'
-                              : 'bg-white/90 border-[#E5EAE7] hover:border-[#CFE2DE] dark:bg-slate-900 dark:border-slate-700'
-                          }`}
+                          className={`flex items-center justify-between gap-2.5 p-2 rounded-xl border cursor-pointer transition-all ${checked
+                            ? 'bg-[#EAF3F2]/80 border-[#387E89]/50 dark:bg-[#387E89]/20 dark:border-[#387E89]'
+                            : 'bg-white/90 border-[#E5EAE7] hover:border-[#CFE2DE] dark:bg-slate-900 dark:border-slate-700'
+                            }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <input
@@ -1311,14 +1543,18 @@ export default function Messages({ user }) {
                 if (!selectedMsg) return null;
                 const isPinned = String(activeConvObj?.pinnedMessageId) === String(selectedMsg._id);
                 return (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#387E89] text-white border-b border-[#2D6D76] animate-fadeIn">
-                    <button
-                      type="button"
-                      onClick={() => setActiveMsgMenu(null)}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/15"
-                    >
-                      <X className="h-4 w-4" /> Cancel
-                    </button>
+                  <div className="relative overflow-hidden flex items-center justify-between gap-2 px-3 py-2 bg-[#26363A] dark:bg-slate-900 text-white border-b border-[#387E89]/40 animate-fadeIn">
+                    <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#F1A78C]" />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveMsgMenu(null)}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" /> Cancel
+                      </button>
+                      <span className="text-[11px] font-semibold text-[#8DD7CF] hidden xs:inline">1 selected</span>
+                    </div>
                     <div className="flex items-center gap-1">
                       {!selectedMsg.isDeleted && (
                         <button
@@ -1405,9 +1641,9 @@ export default function Messages({ user }) {
                     <button
                       type="button"
                       onClick={() => handlePinMessage(pinnedMsg._id)}
-                      className="text-[11px] font-bold text-[#387E89] hover:underline flex-shrink-0"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 dark:bg-slate-800/85 border border-[#387E89]/25 dark:border-[#387E89]/35 text-[11px] font-bold text-[#2C656E] dark:text-[#7AD3DF] shadow-sm hover:bg-[#387E89] hover:text-white hover:border-[#387E89] hover:shadow active:scale-95 transition-all duration-150 flex-shrink-0 no-underline"
                     >
-                      Unpin
+                      <X className="h-3 w-3" /> Unpin
                     </button>
                   </div>
                 );
@@ -1420,7 +1656,34 @@ export default function Messages({ user }) {
                 onClick={() => { if (activeMsgMenu) setActiveMsgMenu(null); }}
                 className={`flex-1 overflow-y-auto no-scrollbar overscroll-contain p-4 sm:p-6 space-y-3 transition-colors duration-300 ${chatTheme.canvas}`}
               >
-                {messages.length === 0 ? (
+                {hasMoreByConv[activeConvId] && messages.length > 0 && (
+                  <div className="flex justify-center pb-2">
+                    <button
+                      type="button"
+                      onClick={loadOlderMessages}
+                      disabled={loadingOlder}
+                      className="px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 shadow-sm disabled:opacity-50"
+                    >
+                      {loadingOlder ? 'Loading older messages...' : 'Load older messages'}
+                    </button>
+                  </div>
+                )}
+                {(loadingMessagesConvId === activeConvId || (messages.length === 0 && Boolean(activeConvObj?.lastMessage))) && messages.length === 0 ? (
+                  <div className="space-y-3 py-2 animate-pulse" aria-label="Loading messages">
+                    <div className="flex justify-start">
+                      <div className="h-10 w-44 rounded-2xl bg-slate-200/80 dark:bg-slate-800" />
+                    </div>
+                    <div className="flex justify-end">
+                      <div className="h-10 w-52 rounded-2xl bg-[#387E89]/25 dark:bg-[#387E89]/30" />
+                    </div>
+                    <div className="flex justify-start">
+                      <div className="h-12 w-60 rounded-2xl bg-slate-200/80 dark:bg-slate-800" />
+                    </div>
+                    <div className="flex justify-end">
+                      <div className="h-9 w-36 rounded-2xl bg-[#387E89]/25 dark:bg-[#387E89]/30" />
+                    </div>
+                  </div>
+                ) : messages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center px-3">
                     <div className={`w-full max-w-xs rounded-3xl bg-white/95 dark:bg-slate-900 border shadow-lg p-5 space-y-3 ${chatTheme.card}`}>
                       <div className={`w-12 h-12 mx-auto rounded-2xl font-black text-sm flex items-center justify-center shadow-md ${chatTheme.avatar}`}>
@@ -1473,26 +1736,6 @@ export default function Messages({ user }) {
                         className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} ${groupedReactions.length > 0 ? 'mb-3' : ''
                           } ${isMenuOpen && activeMsgMenu.mode === 'longpress' ? 'bg-[#387E89]/10 -mx-4 px-4 py-1 rounded-xl' : ''}`}
                       >
-                        {/* Floating Emoji Reaction Bar (mobile longpress or desktop dropdown) */}
-                        {isMenuOpen && !m.isDeleted && (
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className={`z-30 mb-1.5 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-[#DCE6E3] dark:border-slate-700 px-2.5 py-1.5 shadow-lg animate-fadeIn ${isMine ? 'self-end' : 'self-start'
-                              }`}
-                          >
-                            {REACTION_EMOJIS.map((em) => (
-                              <button
-                                key={em}
-                                type="button"
-                                onClick={() => handleReact(m._id, em)}
-                                className="text-base hover:scale-125 transition-transform px-0.5"
-                              >
-                                {em}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
                         <div
                           onTouchStart={() => {
                             if (!m._id || m._optimistic) return;
@@ -1530,13 +1773,18 @@ export default function Messages({ user }) {
                                 );
                               }}
                               aria-label="Message options"
-                              className={`hidden sm:flex absolute top-1.5 right-1.5 h-5 w-5 items-center justify-center rounded-full opacity-0 group-hover:opacity-100 transition-opacity ${isMenuOpen ? '!opacity-100' : ''
+                              className={`hidden sm:flex absolute top-1.5 right-1.5 h-6 w-6 items-center justify-center rounded-full backdrop-blur-md opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 active:scale-95 transition-all duration-150 ease-out ${isMenuOpen ? '!opacity-100 !scale-100' : ''
                                 } ${isMine
-                                  ? 'bg-[#2D6D76]/90 text-white hover:bg-[#235860]'
-                                  : 'bg-slate-100/95 text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200'
+                                  ? `bg-white/20 hover:bg-white/30 text-white border border-white/25 shadow-[0_2px_8px_rgba(0,0,0,0.18)] ${isMenuOpen ? 'ring-2 ring-white/40 bg-white/30' : ''
+                                  }`
+                                  : `bg-white/90 hover:bg-white text-slate-600 border border-slate-200/80 shadow-[0_2px_8px_rgba(15,23,42,0.08)] dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-600/70 ${isMenuOpen ? 'ring-2 ring-[#387E89]/30' : ''
+                                  }`
                                 }`}
                             >
-                              <ChevronDown className="h-3.5 w-3.5" />
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 transition-transform duration-150 ${isMenuOpen ? 'rotate-180' : ''}`}
+                                strokeWidth={2.25}
+                              />
                             </button>
                           )}
 
@@ -1544,7 +1792,7 @@ export default function Messages({ user }) {
                           {isMenuOpen && activeMsgMenu.mode === 'dropdown' && (
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className={`absolute top-8 z-30 w-44 rounded-2xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-800 py-1.5 shadow-xl text-slate-700 dark:text-slate-200 text-xs font-semibold ${isMine ? 'right-0' : 'left-0'
+                              className={`absolute top-9 z-30 w-44 rounded-2xl border border-[#E5EAE7]/90 dark:border-slate-700/90 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14)] text-slate-700 dark:text-slate-200 text-xs font-semibold ${isMine ? 'right-0' : 'left-0'
                                 }`}
                             >
                               <button
@@ -1603,8 +1851,8 @@ export default function Messages({ user }) {
                           {m.replyTo?.text && !m.isDeleted && (
                             <div
                               className={`mb-1.5 rounded-xl px-2.5 py-1.5 text-[11px] border-l-2 ${isMine
-                                  ? 'bg-black/15 border-[#7CE7DF] text-white/90'
-                                  : 'bg-[#F4FAF9] dark:bg-slate-900/60 border-[#387E89] text-slate-600 dark:text-slate-300'
+                                ? 'bg-black/15 border-[#7CE7DF] text-white/90'
+                                : 'bg-[#F4FAF9] dark:bg-slate-900/60 border-[#387E89] text-slate-600 dark:text-slate-300'
                                 }`}
                             >
                               <p className="font-bold truncate">{m.replyTo.senderName}</p>
@@ -1843,6 +2091,46 @@ export default function Messages({ user }) {
           )}
         </section>
       </div>
+
+      {/* Smart Viewport-Aware Floating Emoji Reaction Pill (above or below selected message) */}
+      {activeMsgMenu?.id && reactionBarPos && (() => {
+        const selectedMsg = messages.find((item) => String(item._id) === String(activeMsgMenu.id));
+        if (!selectedMsg || selectedMsg.isDeleted) return null;
+        const myReactions = new Set(
+          (selectedMsg.reactions || [])
+            .filter((r) => String(r.userId) === String(currentUserId))
+            .map((r) => r.emoji)
+        );
+        return createPortal(
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              left: `${reactionBarPos.left}px`,
+              ...(reactionBarPos.openAbove
+                ? { bottom: `${reactionBarPos.bottom}px` }
+                : { top: `${reactionBarPos.top}px` }),
+            }}
+            className="z-[190] flex items-center gap-1 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-[#DCE6E3] dark:border-slate-700 px-2 py-1.5 shadow-[0_12px_32px_rgba(38,54,58,0.18)] animate-fadeIn"
+          >
+            {REACTION_EMOJIS.map((em) => {
+              const active = myReactions.has(em);
+              return (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => handleReact(selectedMsg._id, em)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-base transition-transform hover:scale-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#66C7C0] ${active ? 'bg-[#EAF3F2] dark:bg-[#387E89]/30 ring-1 ring-[#387E89]/50 scale-110' : ''
+                    }`}
+                >
+                  {em}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 }

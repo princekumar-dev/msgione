@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { Post, User, Notification, Connection, EventRSVP, OpportunityApplication } from '../models.js';
+import { LRUCache } from 'lru-cache';
+import { Post, User, Notification, Connection, EventRSVP, OpportunityApplication, MediaAsset } from '../models.js';
 import {
   attachPostUserMedia,
   fetchUserMediaProfiles,
@@ -7,6 +8,51 @@ import {
   sanitizePostMedia,
   toAvatarUrl,
 } from './mediaHelper.js';
+
+const POST_VISIBILITIES = ['public', 'connections-only', 'department-only', 'alumni-only'];
+const feedCache = new LRUCache({ max: 200, ttl: 1000 * 15 });
+
+async function getVisiblePostFilter(authorId, viewer) {
+  if (String(authorId) === String(viewer.id) || viewer.role === 'admin') return {};
+
+  const allowedVisibilities = ['public'];
+  if (viewer.role === 'alumni') allowedVisibilities.push('alumni-only');
+
+  const [connection, viewerProfile, authorProfile] = await Promise.all([
+    Connection.findOne({
+      status: 'accepted',
+      $or: [
+        { requesterId: viewer.id, recipientId: authorId },
+        { requesterId: authorId, recipientId: viewer.id },
+      ],
+    }).select('_id').lean(),
+    User.findById(viewer.id).select('department').lean(),
+    User.findById(authorId).select('department').lean(),
+  ]);
+
+  if (connection) allowedVisibilities.push('connections-only');
+  if (
+    viewerProfile?.department &&
+    authorProfile?.department &&
+    viewerProfile.department.trim().toLowerCase() === authorProfile.department.trim().toLowerCase()
+  ) {
+    allowedVisibilities.push('department-only');
+  }
+
+  return { visibility: { $in: allowedVisibilities } };
+}
+
+export async function canViewPost(post, viewer) {
+  if (
+    post.visibility === 'public' ||
+    String(post.authorId) === String(viewer.id) ||
+    viewer.role === 'admin'
+  ) {
+    return true;
+  }
+  const filter = await getVisiblePostFilter(post.authorId, viewer);
+  return !filter.visibility || filter.visibility.$in.includes(post.visibility);
+}
 
 export default async function postsHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/feed')) return getFeed(req, res);
@@ -28,7 +74,8 @@ async function getUserPostCount(req, res) {
       return res.status(400).json({ success: false, error: 'Valid user ID is required' });
     }
 
-    const count = await Post.countDocuments({ authorId: userId });
+    const visibilityFilter = await getVisiblePostFilter(userId, req.user);
+    const count = await Post.countDocuments({ authorId: userId, ...visibilityFilter });
     return res.json({ success: true, count });
   } catch (err) {
     console.error('User post count error:', err);
@@ -38,8 +85,15 @@ async function getUserPostCount(req, res) {
 
 async function getFeed(req, res) {
   try {
-    const { limit = 20, skip = 0, visibility = 'public', role, category } = req.query || {};
+    const { limit = 20, skip = 0, before, visibility = 'public', role, category } = req.query || {};
     const userId = req.user.id;
+    const feedKey = `${userId}:${limit}:${skip}:${before || ''}:${visibility}:${role || ''}:${category || ''}`;
+    const cachedFeed = feedCache.get(feedKey);
+    if (cachedFeed) {
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cachedFeed);
+    }
+    res.setHeader('X-Cache', 'MISS');
 
     // Get user's connections
     const [connections, me] = await Promise.all([
@@ -62,8 +116,10 @@ async function getFeed(req, res) {
       .filter((id) => mongoose.Types.ObjectId.isValid(id))
       .map((id) => new mongoose.Types.ObjectId(id));
 
-    let postFilter = {};
-    if (visibility === 'connections-only') {
+    let postFilter;
+    if (req.user.role === 'admin') {
+      postFilter = { visibility: { $in: POST_VISIBILITIES } };
+    } else if (visibility === 'connections-only') {
       postFilter = {
         $or: [
           { authorId: userObjId },
@@ -72,15 +128,32 @@ async function getFeed(req, res) {
         ],
       };
     } else if (visibility === 'department-only') {
+      const departmentUsers = me?.department
+        ? await User.find({ department: me.department, isActive: true }).select('_id').lean()
+        : [];
+      const departmentUserIds = departmentUsers.map((user) => user._id);
       postFilter = {
         $or: [
           { authorId: userObjId },
-          { authorId: { $in: connectedObjIds }, visibility: { $in: ['public', 'department-only'] }, authorDepartment: me?.department },
+          { authorId: { $in: departmentUserIds }, visibility: 'department-only' },
           { visibility: 'public' },
         ],
       };
+    } else if (visibility === 'alumni-only') {
+      postFilter = {
+        $or: [
+          { authorId: userObjId },
+          { visibility: 'public' },
+          ...(req.user.role === 'alumni' ? [{ visibility: 'alumni-only' }] : []),
+        ],
+      };
     } else {
-      postFilter = { visibility: { $in: ['public', 'connections-only', 'department-only', 'alumni-only'] } };
+      postFilter = {
+        $or: [
+          { authorId: userObjId },
+          { visibility: 'public' },
+        ],
+      };
     }
 
     if (role && ['student', 'faculty', 'alumni', 'admin'].includes(role)) {
@@ -89,9 +162,15 @@ async function getFeed(req, res) {
     if (category && ['update', 'event', 'opportunity', 'achievement'].includes(category)) {
       postFilter.category = category;
     }
+    if (before) {
+      const beforeDate = new Date(String(before));
+      if (!Number.isNaN(beforeDate.getTime())) {
+        postFilter.createdAt = { $lt: beforeDate };
+      }
+    }
 
     const parsedLimit = Math.min(Math.max(Number(limit) || 20, 1), 50);
-    const parsedSkip = Math.max(Number(skip) || 0, 0);
+    const parsedSkip = before ? 0 : Math.max(Number(skip) || 0, 0);
 
     const posts = await Post.aggregate([
       { $match: postFilter },
@@ -178,7 +257,10 @@ async function getFeed(req, res) {
       .slice(0, Number(limit));
 
     const enrichedPosts = await enrichCampusActions(ranked, userId, req.user.role);
-    return res.json({ success: true, posts: enrichedPosts.map(sanitizePostMedia), count: enrichedPosts.length });
+    const nextCursor = posts.length > 0 ? posts[posts.length - 1].createdAt : null;
+    const payload = { success: true, posts: enrichedPosts.map(sanitizePostMedia), count: enrichedPosts.length, nextCursor };
+    feedCache.set(feedKey, payload);
+    return res.json(payload);
   } catch (err) {
     console.error('Feed error:', err);
     return res.status(500).json({ success: false, error: 'Failed to load feed' });
@@ -188,6 +270,9 @@ async function getFeed(req, res) {
 async function createPost(req, res) {
   try {
     const { content = '', media, visibility, category } = req.body || {};
+    if (visibility && !POST_VISIBILITIES.includes(visibility)) {
+      return res.status(400).json({ success: false, error: 'Invalid post visibility' });
+    }
     const hasMedia = Array.isArray(media) && media.length > 0;
     if (!content.trim() && !hasMedia) {
       return res.status(400).json({ success: false, error: 'Post content or media is required' });
@@ -205,16 +290,38 @@ async function createPost(req, res) {
       });
     }
 
+    const rawMedia = Array.isArray(media) ? media : [];
+    const mediaAssetsToStore = [];
+    const sanitizedForPostDoc = rawMedia.map((item, idx) => {
+      if (item && typeof item.url === 'string' && item.url.startsWith('data:image/')) {
+        mediaAssetsToStore.push({ mediaIndex: idx, dataUrl: item.url });
+        return { ...item, url: 'data:image/' };
+      }
+      return item;
+    });
+
     const post = await Post.create({
       authorId: req.user.id,
       authorName: author.name,
       authorRole: author.role,
       authorPhoto: toAvatarUrl(author._id, author.profilePhoto, author.updatedAt),
       content: content.trim(),
-      media: Array.isArray(media) ? media : [],
+      media: sanitizedForPostDoc,
       visibility: visibility || 'public',
       category: resolvedCategory,
     });
+
+    if (mediaAssetsToStore.length > 0) {
+      await MediaAsset.insertMany(
+        mediaAssetsToStore.map((asset) => ({
+          kind: 'post',
+          recordId: post._id,
+          mediaIndex: asset.mediaIndex,
+          dataUrl: asset.dataUrl,
+        }))
+      );
+    }
+    feedCache.clear();
 
     return res.status(201).json({ success: true, post: sanitizePostMedia(post) });
   } catch (err) {
@@ -230,6 +337,9 @@ async function likePost(req, res) {
     if (!postId) return res.status(400).json({ success: false, error: 'Invalid post ID' });
     const post = await Post.findById(postId);
     if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
+    if (!(await canViewPost(post, req.user))) {
+      return res.status(404).json({ success: false, error: 'Post not found' });
+    }
 
     const userId = String(req.user.id);
     const likedIndex = post.likes.findIndex((id) => String(id) === userId);
@@ -241,6 +351,7 @@ async function likePost(req, res) {
       post.likeCount = post.likes.length;
     }
     await post.save();
+    feedCache.clear();
 
     return res.json({ success: true, liked: likedIndex === -1, likeCount: post.likeCount });
   } catch (err) {
@@ -260,6 +371,9 @@ async function commentPost(req, res) {
 
     const post = await Post.findById(postId);
     if (!post) return res.status(404).json({ success: false, error: 'Post not found' });
+    if (!(await canViewPost(post, req.user))) {
+      return res.status(404).json({ success: false, error: 'Post not found' });
+    }
 
     const user = await User.findById(req.user.id).select('name role profilePhoto updatedAt').lean();
     const comment = {
@@ -272,16 +386,26 @@ async function commentPost(req, res) {
     };
     post.comments.push(comment);
     await post.save();
+    feedCache.clear();
 
     // Notify post author if not self
     if (post.authorId.toString() !== req.user.id) {
-      await Notification.create({
-        userId: post.authorId,
-        type: 'comment',
-        title: `${user ? user.name : 'Someone'} commented on your post`,
-        body: text.trim().slice(0, 120),
-        link: `/dashboard`,
-      }).catch(() => {});
+      try {
+        const author = await User.findById(post.authorId).select('email').lean();
+        if (author?.email) {
+          await Notification.create({
+            userId: post.authorId,
+            userEmail: author.email,
+            type: 'post',
+            title: `${user ? user.name : 'Someone'} commented on your post`,
+            message: text.trim().slice(0, 120),
+            url: '/dashboard',
+            senderId: req.user.id,
+          });
+        }
+      } catch (error) {
+        console.error('Post comment notification error:', error);
+      }
     }
 
     return res.status(201).json({ success: true, comment });
@@ -298,7 +422,11 @@ async function deletePost(req, res) {
     if (post.authorId.toString() !== req.user.id) {
       return res.status(403).json({ success: false, error: 'Not authorized to delete this post' });
     }
-    await post.deleteOne();
+    await Promise.all([
+      post.deleteOne(),
+      MediaAsset.deleteMany({ kind: 'post', recordId: post._id }),
+    ]);
+    feedCache.clear();
     return res.json({ success: true, message: 'Post deleted' });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Delete failed' });
@@ -307,9 +435,14 @@ async function deletePost(req, res) {
 
 async function getUserPosts(req, res) {
   try {
-    const userId = req.path.split('/').pop().replace('/posts', '');
+    const match = req.path.match(/\/user\/([^/]+)\/posts$/);
+    const userId = match?.[1];
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ success: false, error: 'Valid user ID is required' });
+    }
     const { limit = 20, skip = 0 } = req.query || {};
-    const posts = await Post.find({ authorId: userId })
+    const visibilityFilter = await getVisiblePostFilter(userId, req.user);
+    const posts = await Post.find({ authorId: userId, ...visibilityFilter })
       .select('-authorPhoto -comments.userPhoto')
       .sort({ createdAt: -1 })
       .limit(Number(limit))
@@ -363,4 +496,34 @@ async function enrichCampusActions(posts, userId, userRole) {
     hasRsvped: rsvpIds.has(String(post._id)),
     hasApplied: applicationIds.has(String(post._id)),
   }));
+}
+
+async function getPostById(req, res) {
+  try {
+    const match = req.path.match(/\/(?:post\/)?([^/]+)$/);
+    const postId = match?.[1];
+    if (!postId || !mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({ success: false, error: 'Valid post ID is required' });
+    }
+
+    const post = await Post.findById(postId).lean();
+    if (!post || !(await canViewPost(post, req.user))) {
+      return res.status(404).json({ success: false, error: 'Post not found' });
+    }
+
+    const userIds = [
+      post.authorId,
+      ...(Array.isArray(post.comments) ? post.comments.map((comment) => comment.userId) : []),
+    ];
+    const userProfiles = await fetchUserMediaProfiles(userIds);
+    const [enrichedPost] = await enrichCampusActions(
+      [sanitizeAuthorAvatar(attachPostUserMedia(post, userProfiles))],
+      req.user.id,
+      req.user.role
+    );
+    return res.json({ success: true, post: sanitizePostMedia(enrichedPost) });
+  } catch (err) {
+    console.error('Get post error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load post' });
+  }
 }

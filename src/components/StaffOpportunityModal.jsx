@@ -277,7 +277,7 @@ export default function StaffOpportunityModal({
 
       if (user?.role === 'faculty' && ['research-lab', 'capstone'].includes(type)) {
         tasks.push(
-          apiClient.post('/api/campus/faculty/openings', {
+          apiClient.post('/api/campus/openings', {
             title: title.trim(),
             openingType: type,
             description: description.trim(),

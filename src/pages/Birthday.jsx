@@ -17,6 +17,7 @@ import GlassPanel from '../components/GlassPanel.jsx';
 import { MsgiLoader, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 import { getRoleLabel, getRoleColor, getUser, isBirthdayToday } from '../utils/auth.js';
+import MsgiSwipeButton from '../components/MsgiSwipeButton.jsx';
 import BirthdayCalendarModal, {
   getHolidayForDate,
   readBirthdayReminders,
@@ -219,29 +220,18 @@ export default function Birthday() {
             </div>
           </Link>
 
-          <div className="relative flex flex-wrap items-center gap-2 flex-shrink-0">
-            <button
-              type="button"
-              disabled={b.isWished || wishing.has(uid)}
-              onClick={() => sendWish(b)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                b.isWished
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300'
-                  : 'bg-gradient-to-r from-[#EC7CA8] via-[#E56997] to-[#D95B8A] text-white shadow-[0_6px_16px_rgba(229,105,151,0.32)] hover:brightness-105 active:scale-[0.99]'
-              }`}
-            >
-              {b.isWished ? (
-                <>
-                  <Check className="h-3.5 w-3.5" /> Wished
-                </>
-              ) : wishing.has(uid) ? (
-                'Sending…'
-              ) : (
-                <>
-                  <Gift className="h-3.5 w-3.5" /> Send Wish
-                </>
-              )}
-            </button>
+          <div className="relative flex flex-wrap items-center gap-2 flex-shrink-0 w-full sm:w-auto">
+            <MsgiSwipeButton
+              onConfirm={() => sendWish(b)}
+              label="Slide to Send Wish"
+              confirmLabel="Release to Wish!"
+              loadingLabel="Sending…"
+              completedLabel="Wished"
+              loading={wishing.has(uid)}
+              completed={Boolean(b.isWished)}
+              icon={Gift}
+              variant="pink"
+            />
             <button
               type="button"
               onClick={() => navigate(`/messages?user=${encodeURIComponent(uid)}`)}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
@@ -6,20 +6,27 @@ import Header from './components/Header.jsx';
 import BottomNav from './components/BottomNav.jsx';
 import BirthdayAlertPopup from './components/BirthdayAlertPopup.jsx';
 import { ToastProvider } from './components/ToastContext.jsx';
-import Login from './pages/Login.jsx';
-import Signup from './pages/Signup.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Feed from './pages/Feed.jsx';
-import Profile from './pages/Profile.jsx';
-import Connections from './pages/Connections.jsx';
-import Messages from './pages/Messages.jsx';
-import Jobs from './pages/Jobs.jsx';
-import Saved from './pages/Saved.jsx';
-import Birthday from './pages/Birthday.jsx';
-import Settings from './pages/Settings.jsx';
-import NotFound from './pages/NotFound.jsx';
 import { getToken, getUser, getDashboardPath, isBirthdayToday } from './utils/auth.js';
 import { MsgiLoader, useMinimumLoaderTime } from './components/MsgiLoader.jsx';
+
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Signup = lazy(() => import('./pages/Signup.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Feed = lazy(() => import('./pages/Feed.jsx'));
+const Profile = lazy(() => import('./pages/Profile.jsx'));
+const Connections = lazy(() => import('./pages/Connections.jsx'));
+const Messages = lazy(() => import('./pages/Messages.jsx'));
+const Jobs = lazy(() => import('./pages/Jobs.jsx'));
+const Saved = lazy(() => import('./pages/Saved.jsx'));
+const Birthday = lazy(() => import('./pages/Birthday.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+const NotFound = lazy(() => import('./pages/NotFound.jsx'));
+
+const RouteFallback = (
+  <div className="min-h-[calc(100dvh-11rem)] w-full flex items-center justify-center bg-transparent">
+    <MsgiLoader label="Loading" />
+  </div>
+);
 
 function getNavIndex(pathname) {
   if (pathname === '/' || pathname === '/dashboard' || pathname === '/feed') return 0;
@@ -170,12 +177,14 @@ export default function App() {
     return (
       <ToastProvider>
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
-            <Route path="/" element={<Navigate to="/login" replace />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
+          <Suspense fallback={RouteFallback}>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/" element={<Navigate to="/login" replace />} />
+              <Route path="*" element={<Navigate to="/login" replace />} />
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </ToastProvider>
     );
@@ -185,24 +194,26 @@ export default function App() {
     <ToastProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AppShell user={user} onLogout={() => { setIsAuth(false); setUser(null); }}>
-          <Routes>
-            <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/signup" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/dashboard" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Dashboard user={user} /></ProtectedRoute>} />
-            <Route path="/feed" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Feed user={user} /></ProtectedRoute>} />
-            <Route path="/profile/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Profile user={user} /></ProtectedRoute>} />
-            <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
-            <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
-            <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
-            <Route path="/launchpad" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
-            <Route path="/jobs" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
-            <Route path="/saved" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Saved user={user} /></ProtectedRoute>} />
-            <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />
-            <Route path="/settings" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Settings user={user} /></ProtectedRoute>} />
-            <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Dashboard user={user} adminView /></ProtectedRoute>} />
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          <Suspense fallback={RouteFallback}>
+            <Routes>
+              <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/signup" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Dashboard user={user} /></ProtectedRoute>} />
+              <Route path="/feed" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Feed user={user} /></ProtectedRoute>} />
+              <Route path="/profile/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Profile user={user} /></ProtectedRoute>} />
+              <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
+              <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+              <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+              <Route path="/launchpad" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
+              <Route path="/jobs" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
+              <Route path="/saved" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Saved user={user} /></ProtectedRoute>} />
+              <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />
+              <Route path="/settings" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Settings user={user} /></ProtectedRoute>} />
+              <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Dashboard user={user} adminView /></ProtectedRoute>} />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
         </AppShell>
       </BrowserRouter>
     </ToastProvider>

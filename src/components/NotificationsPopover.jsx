@@ -7,6 +7,30 @@ import { useToast } from './ToastContext.jsx';
 import { MsgiLoader } from './MsgiLoader.jsx';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
+function renderHighlightedMessage(text, isBirthday) {
+  if (!text || typeof text !== 'string') return text;
+  const match = text.match(
+    /^([A-Z][\w.\- ]{1,36}?)(?=\s+(?:wants to|accepted|sent|commented|liked|replied|endorsed|pledged|verified|applied|is celebrating|'s birthday|wished|invited|shared))/
+  );
+  if (!match) return text;
+  const namePart = match[1];
+  const rest = text.slice(namePart.length);
+  return (
+    <>
+      <span
+        className={
+          isBirthday
+            ? 'font-extrabold bg-gradient-to-r from-[#C93B76] via-[#E56997] to-[#D97706] bg-clip-text text-transparent'
+            : 'font-extrabold bg-gradient-to-r from-[#1E5C65] via-[#387E89] to-[#2C656E] dark:from-[#6EC2CE] dark:to-[#9FE2EB] bg-clip-text text-transparent'
+        }
+      >
+        {namePart}
+      </span>
+      {rest}
+    </>
+  );
+}
+
 export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, anchorRight = 24, setUnreadCount }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -750,33 +774,31 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                      <p
+                        className={`text-xs font-bold leading-snug ${
+                          isBirthday
+                            ? 'bg-gradient-to-r from-[#A83264] via-[#D94E86] to-[#EC7CA8] bg-clip-text text-transparent'
+                            : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
                         {n.title || 'Notification'}
                       </p>
                       <span className="text-[10px] text-slate-400 flex-shrink-0">{timeAgo(n.createdAt)}</span>
                     </div>
                     {(n.message || n.body) && (
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                        {n.message || n.body}
+                        {renderHighlightedMessage(n.message || n.body, isBirthday)}
                       </p>
                     )}
 
-                    {/* 3 Action Options directly inside notification modal for connection requests */}
+                    {/* Clean single-row connection actions */}
                     {isPendingConn && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={(e) => handleConnectionAction(e, n, 'reject', false)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-600 text-[11px] font-bold transition-colors disabled:opacity-50"
-                        >
-                          <Ban className="h-3 w-3" /> Cancel
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
                           onClick={(e) => handleConnectionAction(e, n, 'accept', false)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-[11px] font-bold transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#387E89] to-[#2C656E] text-white text-[11px] font-bold shadow-sm hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-50"
                         >
                           <Check className="h-3 w-3" /> Approve
                         </button>
@@ -784,16 +806,25 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                           type="button"
                           disabled={isBusy}
                           onClick={(e) => handleConnectionAction(e, n, 'accept', true)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 text-[11px] font-bold transition-colors disabled:opacity-50"
+                          title="Approve and open chat"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#387E89]/10 text-[#2C656E] dark:text-[#7AD3DF] border border-[#387E89]/25 hover:bg-[#387E89]/15 text-[11px] font-bold active:scale-[0.98] transition-all disabled:opacity-50"
                         >
-                          <UserCheck className="h-3 w-3" /> Connect Back
+                          <UserCheck className="h-3 w-3" /> Accept &amp; Chat
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={(e) => handleConnectionAction(e, n, 'reject', false)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/40 text-[11px] font-semibold active:scale-[0.98] transition-all disabled:opacity-50"
+                        >
+                          <Ban className="h-3 w-3" /> Decline
                         </button>
                       </div>
                     )}
 
                     {n.actionStatus === 'accepted' && (n.type === 'connection' || n.type === 'connection_request') && (
-                      <div className="mt-2 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                      <div className="mt-2.5 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-bold">
                           <Check className="h-3 w-3" /> Connected
                         </span>
                         {n.senderId && (
@@ -803,7 +834,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                               onClose();
                               navigate(`/messages?user=${n.senderId}`);
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold hover:opacity-90"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#387E89] to-[#2C656E] text-white text-[11px] font-bold shadow-sm hover:brightness-105 active:scale-[0.98] transition-all"
                           >
                             <MessageSquare className="h-3 w-3" /> Message
                           </button>

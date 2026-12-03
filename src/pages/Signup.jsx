@@ -15,7 +15,6 @@ const ROLES = [
   { id: 'student', label: 'Student', icon: GraduationCap },
   { id: 'faculty', label: 'Faculty', icon: Building },
   { id: 'alumni', label: 'Alumni', icon: ShieldCheck },
-  { id: 'admin', label: 'Administrator', icon: ShieldCheck },
 ];
 
 export default function Signup() {
