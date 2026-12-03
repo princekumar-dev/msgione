@@ -185,11 +185,11 @@ async function searchUsers(req, res) {
     const userIds = users.map(u => u._id);
     const connections = userIds.length > 0
       ? await Connection.find({
-          $or: [
-            { requesterId: req.user.id, recipientId: { $in: userIds } },
-            { recipientId: req.user.id, requesterId: { $in: userIds } },
-          ],
-        }).lean()
+        $or: [
+          { requesterId: req.user.id, recipientId: { $in: userIds } },
+          { recipientId: req.user.id, requesterId: { $in: userIds } },
+        ],
+      }).lean()
       : [];
 
     const connMap = {};
@@ -298,7 +298,7 @@ async function getUserById(req, res) {
 async function updateProfile(req, res) {
   try {
     const updates = req.body || {};
-    const allowed = ['name', 'department', 'batch', 'section', 'rollNumber', 'employeeId',
+    const allowed = ['name', 'personalEmail', 'department', 'batch', 'section', 'rollNumber', 'employeeId',
       'graduationYear', 'profession', 'company', 'phoneNumber', 'bio', 'skills', 'interests', 'dateOfBirth',
       'profilePhoto', 'coverPhoto', 'location'];
     const set = {};
@@ -366,7 +366,7 @@ async function updateProfile(req, res) {
       syncTasks.push(Birthday.updateMany({ userId: req.user.id }, { $set: bdaySync }));
     }
     if (syncTasks.length > 0) {
-      await Promise.all(syncTasks).catch(() => {});
+      await Promise.all(syncTasks).catch(() => { });
     }
 
     return res.json({ success: true, user: sanitizeUserMedia(user) });

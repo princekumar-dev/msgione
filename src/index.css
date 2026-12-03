@@ -304,22 +304,6 @@
   }
 }
 
-/* Fix 1px white tile grid seams in Leaflet caused by Tailwind Preflight and subpixel scaling */
 .leaflet-container {
   background: #dde7ec;
-}
-
-.leaflet-tile,
-.leaflet-tile-container img {
-  max-width: none !important;
-  max-height: none !important;
-  width: 257px !important;
-  height: 257px !important;
-  margin: 0 !important;
-  border: 0 !important;
-  padding: 0 !important;
-  outline: none !important;
-  box-sizing: content-box !important;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }

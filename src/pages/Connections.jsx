@@ -12,6 +12,7 @@ import {
   MapPin,
   Building,
   GraduationCap,
+  SlidersHorizontal,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
@@ -63,6 +64,7 @@ export default function Connections({ user }) {
   const [skillFilter, setSkillFilter] = useState(() => searchParams.get('skill') || '');
   const [cityFilter, setCityFilter] = useState(() => searchParams.get('city') || '');
   const [facultyEndorsedOnly, setFacultyEndorsedOnly] = useState(() => searchParams.get('facultyEndorsed') === 'true');
+  const [showFilters, setShowFilters] = useState(false);
   const [results, setResults] = useState(() => initialCache?.results || []);
   const [pending, setPending] = useState(() => initialCache?.pending || []);
   const [myConnections, setMyConnections] = useState(() => initialCache?.myConnections || []);
@@ -141,9 +143,8 @@ export default function Connections({ user }) {
     loadAll(filters);
   }, [loadAll, searchParams]);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    const filters = {
+  const syncSearchParams = useCallback((overrides = {}) => {
+    const next = {
       q: query.trim(),
       role: roleFilter,
       batch: batchFilter,
@@ -151,26 +152,21 @@ export default function Connections({ user }) {
       skill: skillFilter.trim(),
       city: cityFilter.trim(),
       facultyEndorsed: facultyEndorsedOnly ? 'true' : '',
+      ...overrides,
     };
-    setSearchParams(Object.fromEntries(
-      Object.entries(filters).filter(([, value]) => value && value !== 'all')
-    ));
+    setSearchParams(
+      Object.fromEntries(Object.entries(next).filter(([, value]) => value && value !== 'all'))
+    );
+  }, [query, roleFilter, batchFilter, deptFilter, skillFilter, cityFilter, facultyEndorsedOnly, setSearchParams]);
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    syncSearchParams();
   };
 
   const handleRoleChange = (nextRole) => {
     setRoleFilter(nextRole);
-    const filters = {
-      q: query.trim(),
-      role: nextRole,
-      batch: batchFilter,
-      department: deptFilter,
-      skill: skillFilter.trim(),
-      city: cityFilter.trim(),
-      facultyEndorsed: facultyEndorsedOnly ? 'true' : '',
-    };
-    setSearchParams(Object.fromEntries(
-      Object.entries(filters).filter(([, value]) => value && value !== 'all')
-    ));
+    syncSearchParams({ role: nextRole });
   };
 
   const handleConnect = async (recipientId) => {
@@ -257,15 +253,25 @@ export default function Connections({ user }) {
     const matchesSkill = !skillFilter.trim() || (u.skills || []).some((skill) => skill.toLowerCase().includes(skillFilter.trim().toLowerCase()));
     const matchesCity = !cityFilter.trim() || (u.location?.city || '').toLowerCase().includes(cityFilter.trim().toLowerCase());
     const matchesEndorsement = !facultyEndorsedOnly || (u.facultyEndorsements || []).length > 0;
+    const q = query.trim().toLowerCase();
     const matchesSearch =
-      !query.trim() ||
-      (u.name || '').toLowerCase().includes(query.toLowerCase()) ||
-      (u.department || '').toLowerCase().includes(query.toLowerCase()) ||
-      (u.profession || '').toLowerCase().includes(query.toLowerCase()) ||
-      (u.company || '').toLowerCase().includes(query.toLowerCase()) ||
-      (u.bio || '').toLowerCase().includes(query.toLowerCase());
+      !q ||
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.department || '').toLowerCase().includes(q) ||
+      (u.profession || '').toLowerCase().includes(q) ||
+      (u.company || '').toLowerCase().includes(q) ||
+      (u.bio || '').toLowerCase().includes(q) ||
+      (u.location?.city || '').toLowerCase().includes(q) ||
+      (u.skills || []).some((skill) => skill.toLowerCase().includes(q));
     return matchesRole && matchesBatch && matchesDept && matchesSkill && matchesCity && matchesEndorsement && matchesSearch;
   });
+
+  const activeFilterCount =
+    (batchFilter !== 'all' ? 1 : 0) +
+    (deptFilter !== 'all' ? 1 : 0) +
+    (skillFilter.trim() ? 1 : 0) +
+    (cityFilter.trim() ? 1 : 0) +
+    (facultyEndorsedOnly ? 1 : 0);
 
   const connectedPeople = myConnections.filter((person) => person && typeof person === 'object');
   const communityTitle = roleFilter === 'alumni'
@@ -392,18 +398,70 @@ export default function Connections({ user }) {
           </div>
         </div>
 
-        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, role, company, dept, or skill..."
-              className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:border-slate-400 focus:outline-none"
-            />
+        <form onSubmit={handleSearch} className="space-y-2.5">
+          {/* Compact Search Bar with Small Icon Search Button & Mobile Filter Toggle */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setQuery(val);
+                  if (!val.trim() && searchParams.get('q')) {
+                    syncSearchParams({ q: '' });
+                  }
+                }}
+                placeholder="Search name, role, dept, or skill..."
+                className="w-full h-10 rounded-xl bg-[#F7F8F5] dark:bg-slate-900/70 border border-[#DCE4E0] dark:border-slate-700 pl-9 pr-8 text-xs text-[#26363A] dark:text-white placeholder:text-slate-400 focus:border-[#387E89] focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition-colors"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    if (searchParams.get('q')) {
+                      syncSearchParams({ q: '' });
+                    }
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 dark:hover:bg-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              aria-label="Search community"
+              title="Search"
+              className="h-10 w-10 flex-shrink-0 inline-flex items-center justify-center rounded-xl bg-[#387E89] text-white hover:bg-[#2D6D76] active:scale-95 transition-all shadow-sm"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFilters((prev) => !prev)}
+              aria-expanded={showFilters}
+              aria-label="Toggle filters"
+              className={`sm:hidden h-10 px-3 flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border text-xs font-bold transition-colors ${
+                showFilters || activeFilterCount > 0
+                  ? 'bg-[#EAF3F2] border-[#387E89]/40 text-[#2F6A73] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]'
+                  : 'bg-[#F7F8F5] border-[#DCE4E0] text-[#26363A] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              {activeFilterCount > 0 && (
+                <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#387E89] text-white text-[10px] font-black flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
           </div>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+
+          {/* Filter Controls: Collapsible on Mobile, Always Inline on Desktop */}
+          <div className={`${showFilters ? 'grid' : 'hidden'} sm:flex sm:flex-wrap grid-cols-2 items-center gap-2 pt-0.5`}>
             <div className="w-full sm:w-36">
               <MsgiSelect
                 compact
@@ -438,7 +496,7 @@ export default function Connections({ user }) {
               onChange={(e) => setSkillFilter(e.target.value)}
               placeholder="Skill"
               aria-label="Filter by skill"
-              className="w-full sm:w-36 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#387E89] focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-white"
+              className="w-full sm:w-32 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#387E89] focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-white"
             />
             <input
               type="search"
@@ -446,20 +504,34 @@ export default function Connections({ user }) {
               onChange={(e) => setCityFilter(e.target.value)}
               placeholder="City"
               aria-label="Filter by city"
-              className="w-full sm:w-36 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#387E89] focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-white"
+              className="w-full sm:w-32 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-[#387E89] focus:outline-none dark:border-slate-700 dark:bg-slate-900/60 dark:text-white"
             />
-            <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-              <input
-                type="checkbox"
-                checked={facultyEndorsedOnly}
-                onChange={(e) => setFacultyEndorsedOnly(e.target.checked)}
-                className="rounded border-slate-300 text-[#387E89] focus:ring-[#387E89]"
-              />
-              Faculty-endorsed
-            </label>
-            <button type="submit" className="col-span-2 sm:col-span-1 btn-royal text-white px-5 py-2.5 text-xs font-bold">
-              Search
-            </button>
+            <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-start gap-3">
+              <label className="inline-flex items-center gap-2 px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={facultyEndorsedOnly}
+                  onChange={(e) => setFacultyEndorsedOnly(e.target.checked)}
+                  className="rounded border-slate-300 text-[#387E89] focus:ring-[#387E89]"
+                />
+                Faculty-endorsed
+              </label>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBatchFilter('all');
+                    setDeptFilter('all');
+                    setSkillFilter('');
+                    setCityFilter('');
+                    setFacultyEndorsedOnly(false);
+                  }}
+                  className="text-[11px] font-bold text-[#387E89] hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
         </form>
       </GlassPanel>

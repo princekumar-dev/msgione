@@ -124,11 +124,12 @@ export default function Jobs({ user }) {
   }, [posts]);
 
   const filteredPosts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return posts.filter((p) => {
-      const role = p.authorId?.role || p.authorRole;
-      const authorName = (p.authorId?.name || p.authorName || '').toLowerCase();
-      const text = (p.content || '').toLowerCase();
+      const role = p.authorId?.role || p.authorRole || '';
+      const authorName = p.authorId?.name || p.authorName || '';
+      const department = p.authorId?.department || p.authorDepartment || '';
+      const batch = p.authorId?.batch || p.authorBatch || '';
 
       if (activeTab === 'opportunity' && p.category !== 'opportunity') return false;
       if (activeTab === 'event' && p.category !== 'event') return false;
@@ -136,7 +137,13 @@ export default function Jobs({ user }) {
       if (activeTab === 'faculty' && role !== 'faculty') return false;
       if (activeTab === 'alumni' && role !== 'alumni') return false;
 
-      if (q && !text.includes(q) && !authorName.includes(q)) return false;
+      if (tokens.length > 0) {
+        const searchable = [p.title, p.content, authorName, department, batch, role, p.category]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!tokens.every((token) => searchable.includes(token))) return false;
+      }
       return true;
     });
   }, [posts, activeTab, searchQuery]);
@@ -153,21 +160,21 @@ export default function Jobs({ user }) {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div className="max-w-7xl mx-auto space-y-3 sm:space-y-4">
       <GlassPanel padding="p-0 overflow-hidden">
-        <div className={`bg-gradient-to-br ${launchpadTone} dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 px-5 py-6 sm:px-7 sm:py-7`}>
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+        <div className={`bg-gradient-to-br ${launchpadTone} dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 px-4 py-4 sm:px-7 sm:py-7`}>
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 sm:gap-5">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#CFE2DE] bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#2D6D76] dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#CFE2DE] bg-white/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#2D6D76] dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]">
                 <ShieldCheck className="h-3.5 w-3.5" /> {user?.role === 'faculty' ? 'Faculty workspace' : user?.role === 'alumni' ? 'Alumni network' : 'MSEC student Launchpad'}
               </div>
-              <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#26363A] dark:text-white sm:text-3xl">
+              <h1 className="mt-2 sm:mt-3 text-xl font-bold tracking-tight text-[#26363A] dark:text-white sm:text-3xl">
                 {launchpadTitle}
               </h1>
-              <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
+              <p className="mt-1 max-w-2xl text-xs sm:text-sm leading-5 sm:leading-6 text-slate-600 dark:text-slate-300 line-clamp-2 sm:line-clamp-none">
                 {launchpadDescription}
               </p>
-              <div className="mt-4 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+              <div className="hidden sm:flex mt-4 flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setActiveTab('opportunity')}
@@ -238,27 +245,27 @@ export default function Jobs({ user }) {
             </div>
 
             {canPostOpportunity ? (
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
+              <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap lg:justify-end">
                 <button
                   type="button"
                   onClick={() => openComposerWithPreset('opportunity')}
-                  className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#387E89] px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#2D6D76]"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#387E89] px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-[11px] sm:text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#2D6D76] whitespace-nowrap"
                 >
-                  <Plus className="h-4 w-4" /> Post an opportunity
+                  <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> <span className="sm:hidden">Opening</span><span className="hidden sm:inline">Share Opening</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => openComposerWithPreset('event')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D7E4E1] bg-white px-3 py-2.5 text-xs font-bold text-[#26363A] transition-colors hover:bg-[#F7F8F5] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D7E4E1] bg-white px-2.5 sm:px-3 py-2 sm:py-2.5 text-[11px] sm:text-xs font-bold text-[#26363A] transition-colors hover:bg-[#F7F8F5] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 whitespace-nowrap"
                 >
                   <Calendar className="h-3.5 w-3.5 text-[#387E89]" /> Event
                 </button>
                 <button
                   type="button"
                   onClick={() => openComposerWithPreset('competition')}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D7E4E1] bg-white px-3 py-2.5 text-xs font-bold text-[#26363A] transition-colors hover:bg-[#F7F8F5] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D7E4E1] bg-white px-2.5 sm:px-3 py-2 sm:py-2.5 text-[11px] sm:text-xs font-bold text-[#26363A] transition-colors hover:bg-[#F7F8F5] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 whitespace-nowrap"
                 >
-                  <Trophy className="h-3.5 w-3.5 text-[#E88B6B]" /> Competition
+                  <Trophy className="h-3.5 w-3.5 text-[#E88B6B]" /> <span className="sm:hidden">Compete</span><span className="hidden sm:inline">Competition</span>
                 </button>
               </div>
             ) : (
@@ -268,17 +275,23 @@ export default function Jobs({ user }) {
             )}
           </div>
         </div>
+      </GlassPanel>
 
-        <div className="space-y-3.5 border-t border-[#E5EAE7] bg-white/95 backdrop-blur-sm p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+      {/* Active Workflows Trigger Card (opens dedicated Endorsement, Mentorship & Guidance Modal) */}
+      <CampusWorkspaces user={user} embedded refreshKey={workspaceRefreshKey} />
+
+      {/* Search & Category Filter Bar directly above Explore cards */}
+      <GlassPanel padding="p-0 overflow-hidden">
+        <div className="space-y-2 sm:space-y-3 bg-white/95 backdrop-blur-sm p-2.5 dark:bg-slate-900 sm:p-4">
           <label className="relative block group">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#387E89] transition-transform duration-200 group-focus-within:scale-110" />
+            <Search className="pointer-events-none absolute left-3 sm:left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#387E89] transition-transform duration-200 group-focus-within:scale-110" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search Launchpad"
-              placeholder="Search jobs, research labs, events, competitions, skills, or mentors..."
-              className="w-full rounded-2xl border border-[#DCE6E3] bg-[#F7F8F5]/80 py-3 pl-11 pr-20 text-sm text-[#26363A] shadow-[inset_0_1px_2px_rgba(38,54,58,0.03)] transition-all placeholder:text-slate-400 hover:border-[#387E89]/40 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
+              placeholder="Search jobs, labs, events, mentors..."
+              className={`w-full rounded-xl sm:rounded-2xl border border-[#DCE6E3] bg-[#F7F8F5]/80 py-2 sm:py-2.5 pl-9 sm:pl-11 ${searchQuery ? 'pr-16' : 'pr-3 sm:pr-20'} text-xs sm:text-sm text-[#26363A] shadow-[inset_0_1px_2px_rgba(38,54,58,0.03)] transition-all placeholder:text-slate-400 hover:border-[#387E89]/40 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800`}
             />
             {searchQuery ? (
               <button
@@ -338,18 +351,17 @@ export default function Jobs({ user }) {
         </div>
       </GlassPanel>
 
-      <CampusWorkspaces user={user} embedded refreshKey={workspaceRefreshKey} />
-
-      <div className="space-y-3">
-        <div className="flex items-end justify-between gap-3 px-1">
-          <div>
+      <div className="space-y-2 sm:space-y-3">
+        <div className="flex items-center justify-between gap-3 px-1">
+          <div className="flex items-baseline gap-2">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#387E89]">Explore</p>
-            <h2 id="launchpad-list-heading" className="mt-0.5 text-lg font-bold text-[#26363A] dark:text-white">
+            <span className="text-slate-300 dark:text-slate-600 text-xs">·</span>
+            <h2 id="launchpad-list-heading" className="text-sm sm:text-lg font-bold text-[#26363A] dark:text-white">
               {LAUNCHPAD_TABS.find((tab) => tab.id === activeTab)?.label || 'Campus Launchpad'}
             </h2>
           </div>
           {!loading && (
-            <span className="inline-flex items-center rounded-full border border-[#E5EAE7] bg-white px-2.5 py-1 text-xs font-bold text-[#2D6D76] tabular-nums shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]">
+            <span className="inline-flex items-center rounded-full border border-[#E5EAE7] bg-white px-2.5 py-0.5 text-[11px] sm:text-xs font-bold text-[#2D6D76] tabular-nums shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]">
               {filteredPosts.length} {filteredPosts.length === 1 ? 'result' : 'results'}
             </span>
           )}
@@ -393,14 +405,14 @@ export default function Jobs({ user }) {
             <div className="space-y-4">
               {filteredPosts.map((post) => (
                 <div key={post._id} id={`launch-post-${post._id}`} className="scroll-mt-24">
-                  <PostCard post={post} currentUser={user} />
+                  <PostCard post={post} currentUser={user} highlightQuery={searchQuery} />
                 </div>
               ))}
             </div>
           )}
         </section>
 
-        <aside className="space-y-4 xl:sticky xl:top-24">
+        <aside className="hidden xl:block space-y-4 xl:sticky xl:top-24">
           <GlassPanel padding="p-4 sm:p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
@@ -494,9 +506,7 @@ export default function Jobs({ user }) {
               ? composerState.content?.includes('Competition')
                 ? 'competition'
                 : 'event'
-              : user?.role === 'faculty'
-              ? 'research-lab'
-              : 'opportunity'
+              : ''
           }
           onPublished={(newPost) => {
             setWorkspaceRefreshKey((k) => k + 1);

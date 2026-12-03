@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 // ── User Schema (student / faculty / alumni / admin) ──
 const UserSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  personalEmail: { type: String, trim: true, lowercase: true },
   password: { type: String, required: true },
   role: {
     type: String,
@@ -121,6 +122,7 @@ const ConversationSchema = new mongoose.Schema({
   aidRequestId: { type: mongoose.Schema.Types.ObjectId, ref: 'AidRequest' },
   lastMessage: { type: String },
   lastMessageAt: { type: Date, default: Date.now },
+  pinnedMessageId: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', default: null },
   unreadCount: { type: Number, default: 0 },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
@@ -145,6 +147,13 @@ const MessageSchema = new mongoose.Schema({
     emoji: { type: String },
     createdAt: { type: Date, default: Date.now },
   }],
+  replyTo: {
+    messageId: { type: mongoose.Schema.Types.ObjectId, ref: 'Message' },
+    senderName: { type: String },
+    text: { type: String },
+  },
+  editedAt: { type: Date, default: null },
+  isDeleted: { type: Boolean, default: false },
   readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   createdAt: { type: Date, default: Date.now, index: -1 },
 }, { timestamps: true });

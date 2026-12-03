@@ -6,7 +6,31 @@ import { useToast } from './ToastContext.jsx';
 import { getRoleLabel, getRoleColor, isBirthdayToday } from '../utils/auth.js';
 import { encryptText } from '../utils/e2ee.js';
 
-export default function PostCard({ post, currentUser }) {
+function renderHighlightedText(text, query) {
+  if (!text || !query || !query.trim()) return text;
+  const tokens = Array.from(
+    new Set(query.trim().split(/\s+/).filter(Boolean))
+  ).sort((a, b) => b.length - a.length);
+  if (tokens.length === 0) return text;
+  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const regex = new RegExp(`(${escaped.join('|')})`, 'gi');
+  return String(text)
+    .split(regex)
+    .map((part, i) =>
+      i % 2 === 1 ? (
+        <mark
+          key={i}
+          className="rounded-[5px] px-1 py-0.5 font-semibold bg-gradient-to-r from-[#66C7C0]/35 via-[#D9F2EF] to-[#F1A78C]/40 dark:from-[#66C7C0]/35 dark:via-[#387E89]/45 dark:to-[#F1A78C]/35 text-[#17282C] dark:text-white ring-1 ring-[#66C7C0]/35 dark:ring-[#F1A78C]/35"
+        >
+          {part}
+        </mark>
+      ) : (
+        part
+      )
+    );
+}
+
+export default function PostCard({ post, currentUser, highlightQuery = '' }) {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const currentUserId = currentUser?.id || currentUser?._id;
@@ -350,7 +374,7 @@ export default function PostCard({ post, currentUser }) {
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex items-center gap-1 min-w-0">
                 <span className="text-sm font-bold text-[#26363A] dark:text-white group-hover:text-[#387E89] transition-colors truncate">
-                  {authorName}
+                  {renderHighlightedText(authorName, highlightQuery)}
                 </span>
                 {isVerifiedAuthor && (
                   <span
@@ -372,7 +396,14 @@ export default function PostCard({ post, currentUser }) {
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {authorMeta ? `${authorMeta} · ` : ''}
+              {authorMeta ? (
+                <>
+                  {renderHighlightedText(authorMeta, highlightQuery)}
+                  {' · '}
+                </>
+              ) : (
+                ''
+              )}
               {timeAgo(post.createdAt)}
             </p>
           </div>
@@ -388,7 +419,7 @@ export default function PostCard({ post, currentUser }) {
       {/* Caption / Text */}
       {post.content && (
         <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-line break-words">
-          {post.content}
+          {renderHighlightedText(post.content, highlightQuery)}
         </p>
       )}
 

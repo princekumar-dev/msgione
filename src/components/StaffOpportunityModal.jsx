@@ -87,7 +87,7 @@ export default function StaffOpportunityModal({
   isOpen,
   onClose,
   user,
-  initialType = 'capstone',
+  initialType = '',
   onPublished,
 }) {
   const { showToast } = useToast();
@@ -95,7 +95,7 @@ export default function StaffOpportunityModal({
   const resolvedInitialType =
     initialType && TYPE_OPTIONS.some((opt) => opt.value === initialType)
       ? initialType
-      : 'capstone';
+      : '';
   const [type, setType] = useState(resolvedInitialType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -112,13 +112,15 @@ export default function StaffOpportunityModal({
   const [scanProgress, setScanProgress] = useState(0);
   const [autoScanOnUpload, setAutoScanOnUpload] = useState(true);
   const [lastScanCount, setLastScanCount] = useState(null);
+  const [alsoPostToWall, setAlsoPostToWall] = useState(true);
+  const [wallNote, setWallNote] = useState('');
 
   useEffect(() => {
     if (isOpen) {
       const nextType =
         initialType && TYPE_OPTIONS.some((opt) => opt.value === initialType)
           ? initialType
-          : 'capstone';
+          : '';
       setType(nextType);
       setMobileTab('edit');
     }
@@ -252,6 +254,10 @@ export default function StaffOpportunityModal({
 
   const handlePublish = async (e) => {
     e.preventDefault();
+    if (!type) {
+      showToast('Please select an opportunity or event type.', 'error');
+      return;
+    }
     if (!title.trim() || !description.trim()) {
       showToast('Please enter both a title and description.', 'error');
       return;
@@ -281,9 +287,27 @@ export default function StaffOpportunityModal({
         );
       }
 
+      if (alsoPostToWall) {
+        const wallHeader = wallNote.trim()
+          ? `${wallNote.trim()}\n\n📢 ${selectedMeta.badgeLabel}: ${formattedContent}`
+          : `📢 ${selectedMeta.badgeLabel}: ${formattedContent}`;
+        tasks.push(
+          apiClient.post('/api/posts/create', {
+            content: wallHeader,
+            category: 'update',
+            visibility,
+            media: posterUrl ? [{ url: posterUrl, type: 'image', name: 'poster.webp' }] : [],
+          })
+        );
+      }
+
       const [postRes] = await Promise.all(tasks);
       if (postRes?.success) {
-        showToast('Published to MSEC Campus & Launchpad!');
+        showToast(
+          alsoPostToWall
+            ? 'Published to Launchpad & shared as a Campus Wall post!'
+            : 'Published to Launchpad!'
+        );
         onPublished?.(postRes.post);
         setTitle('');
         setDescription('');
@@ -294,6 +318,7 @@ export default function StaffOpportunityModal({
         setVisibility('public');
         setSkills([]);
         setPosterUrl('');
+        setWallNote('');
         onClose?.();
       } else {
         showToast(postRes?.error || 'Could not publish opportunity.', 'error');
@@ -322,51 +347,51 @@ export default function StaffOpportunityModal({
         className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-700 shadow-2xl overflow-hidden animate-slideUp"
       >
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-[#E5EAE7] dark:border-slate-800 flex items-center justify-between gap-3 flex-shrink-0 bg-[#F7F8F5]/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#387E89] text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-              <Briefcase className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-[#26363A] dark:text-white truncate">
-                Create Opportunity, Event or Competition
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Include poster image, registration link, schedule &amp; preview before publishing
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Mobile Edit / Preview Switcher */}
-            <div className="flex lg:hidden rounded-xl bg-white dark:bg-slate-800 border border-[#E5EAE7] dark:border-slate-700 p-0.5 text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => setMobileTab('edit')}
-                className={`px-2.5 py-1 rounded-lg transition-colors ${
-                  mobileTab === 'edit' ? 'bg-[#387E89] text-white' : 'text-slate-500'
-                }`}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileTab('preview')}
-                className={`px-2.5 py-1 rounded-lg inline-flex items-center gap-1 transition-colors ${
-                  mobileTab === 'preview' ? 'bg-[#387E89] text-white' : 'text-slate-500'
-                }`}
-              >
-                <Eye className="h-3 w-3" /> Preview
-              </button>
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E5EAE7] dark:border-slate-800 bg-gradient-to-r from-[#F4FAF9] via-white to-[#F7F8F5] dark:from-slate-900 dark:to-slate-900 flex-shrink-0 space-y-2.5 lg:space-y-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#387E89] to-[#2D6D76] text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+                <Briefcase className="h-4 w-4 sm:h-5 sm:w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-black text-[#26363A] dark:text-white leading-snug">
+                  Create Opportunity or Event
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Add poster, schedule &amp; live preview
+                </p>
+              </div>
             </div>
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close modal"
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white dark:hover:bg-slate-800"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 flex-shrink-0 transition-colors"
             >
               <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Mobile Edit / Preview Switcher */}
+          <div className="grid grid-cols-2 gap-1.5 lg:hidden rounded-xl bg-[#F2F6F5] dark:bg-slate-800 border border-[#DCE6E3] dark:border-slate-700 p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setMobileTab('edit')}
+              className={`py-1.5 rounded-lg transition-all ${
+                mobileTab === 'edit' ? 'bg-[#387E89] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Edit Details
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileTab('preview')}
+              className={`py-1.5 rounded-lg inline-flex items-center justify-center gap-1.5 transition-all ${
+                mobileTab === 'preview' ? 'bg-[#387E89] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" /> Live Preview
             </button>
           </div>
         </div>
@@ -380,12 +405,103 @@ export default function StaffOpportunityModal({
               mobileTab === 'edit' ? 'block' : 'hidden lg:block'
             } lg:col-span-7 overflow-y-auto no-scrollbar p-5 space-y-4 border-r border-[#E5EAE7] dark:border-slate-800`}
           >
+            {/* Event / Opportunity Poster Image Upload + OCR Auto-Fill (First so users can auto-fill & edit below) */}
+            <div className="space-y-2.5 rounded-2xl border border-[#CFE2DE] dark:border-slate-700 bg-gradient-to-br from-[#F2FAF8] via-white to-[#F4F8FB] dark:from-slate-800/60 dark:to-slate-900 p-3.5 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#2D6D76] dark:text-[#8DD7CF] uppercase tracking-wider min-w-0">
+                  <Sparkles className="h-3.5 w-3.5 text-[#387E89] flex-shrink-0" />
+                  <span className="truncate">Poster Upload &amp; Auto-Fill</span>
+                </label>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoScanOnUpload}
+                  onClick={() => setAutoScanOnUpload((prev) => !prev)}
+                  className="inline-flex items-center gap-2 text-[11px] font-bold text-[#2D6D76] dark:text-slate-300 flex-shrink-0 whitespace-nowrap"
+                >
+                  <span>Auto-read</span>
+                  <span
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                      autoScanOnUpload ? 'bg-[#387E89]' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                        autoScanOnUpload ? 'translate-x-4' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePosterUpload}
+                className="hidden"
+              />
+              {posterUrl ? (
+                <div className="space-y-2">
+                  <div className="relative rounded-xl overflow-hidden border border-[#E5EAE7] dark:border-slate-700 bg-slate-50">
+                    <img src={posterUrl} alt="Event poster" loading="lazy" decoding="async" className="w-full max-h-44 object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPosterUrl('');
+                        setLastScanCount(null);
+                      }}
+                      className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/65 hover:bg-black/85 text-white text-[11px] font-bold backdrop-blur-sm"
+                    >
+                      <Trash2 className="h-3 w-3" /> Remove
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE5E1] bg-white dark:bg-slate-900 px-3 py-2">
+                    <span className="text-[11px] text-[#4B6165] dark:text-slate-300 font-medium">
+                      {scanningPoster
+                        ? `Reading poster text… ${scanProgress}%`
+                        : lastScanCount !== null
+                          ? `Scanned (${lastScanCount} field${lastScanCount === 1 ? '' : 's'} auto-filled) — edit below`
+                          : 'Extract title, date, venue, link & skills'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={scanningPoster}
+                      onClick={() => handleScanPoster(posterUrl)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#387E89] hover:bg-[#2F6A73] disabled:opacity-60 text-white text-[11px] font-bold transition-colors flex-shrink-0"
+                    >
+                      {scanningPoster ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      {scanningPoster ? 'Scanning…' : 'Re-scan'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full rounded-xl border-2 border-dashed border-[#CFE2DE] dark:border-slate-700 bg-white/80 dark:bg-slate-900/50 hover:bg-[#EBF5F3]/60 py-4 px-4 flex flex-col items-center justify-center gap-1 text-center transition-colors"
+                >
+                  <ImagePlus className="h-5 w-5 text-[#387E89]" />
+                  <span className="text-xs font-bold text-[#26363A] dark:text-slate-200">
+                    Upload Event Poster or Banner Image
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Automatically reads title, date, venue, link &amp; skills so you can edit below
+                  </span>
+                </button>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Type</label>
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Type *</label>
                 <MsgiSelect
                   value={type}
                   onChange={setType}
+                  placeholder="Select type..."
                   options={TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label, sublabel: o.sublabel }))}
                 />
               </div>
@@ -535,81 +651,47 @@ export default function StaffOpportunityModal({
               <SkillTagInput skills={skills} onChange={setSkills} />
             </div>
 
-            {/* Event / Opportunity Poster Image Upload + OCR Auto-Fill */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Event Poster / Banner Image
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#4B6165] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={autoScanOnUpload}
-                    onChange={(e) => setAutoScanOnUpload(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-[#CFE2DE] text-[#387E89] focus:ring-[#387E89]"
-                  />
-                  Auto-read details on upload
-                </label>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePosterUpload}
-                className="hidden"
-              />
-              {posterUrl ? (
-                <div className="space-y-2">
-                  <div className="relative rounded-2xl overflow-hidden border border-[#E5EAE7] dark:border-slate-700 bg-slate-50">
-                    <img src={posterUrl} alt="Event poster" loading="lazy" decoding="async" className="w-full max-h-48 object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPosterUrl('');
-                        setLastScanCount(null);
-                      }}
-                      className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/65 hover:bg-black/85 text-white text-[11px] font-bold backdrop-blur-sm"
-                    >
-                      <Trash2 className="h-3 w-3" /> Remove
-                    </button>
+            {/* Cross-post to Campus Wall Option */}
+            <div className="rounded-2xl border border-[#CFE2DE] dark:border-slate-700 bg-gradient-to-br from-[#F2FAF8] via-white to-[#F4F8FB] dark:from-slate-800/70 dark:to-slate-900 p-3.5 space-y-3 shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-[#EAF3F2] dark:bg-[#387E89]/20 border border-[#CFE2DE] dark:border-[#387E89]/40 flex items-center justify-center text-[#387E89] flex-shrink-0 mt-0.5">
+                    <Globe className="h-4 w-4" />
                   </div>
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE5E1] bg-[#F3F8F7] px-3 py-2">
-                    <span className="text-[11px] text-[#4B6165] font-medium">
-                      {scanningPoster
-                        ? `Reading poster text… ${scanProgress}%`
-                        : lastScanCount !== null
-                          ? `Scanned poster (${lastScanCount} field${lastScanCount === 1 ? '' : 's'} auto-filled)`
-                          : 'Extract title, date, venue, link & skills from this poster'}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={scanningPoster}
-                      onClick={() => handleScanPoster(posterUrl)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#387E89] hover:bg-[#2F6A73] disabled:opacity-60 text-white text-[11px] font-bold transition-colors flex-shrink-0"
-                    >
-                      {scanningPoster ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-3.5 w-3.5" />
-                      )}
-                      {scanningPoster ? 'Scanning…' : 'Scan Poster'}
-                    </button>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#26363A] dark:text-white">
+                      Also share on Campus Wall
+                    </p>
+                    <p className="text-[11px] text-[#4B6165] dark:text-slate-400 leading-relaxed mt-0.5">
+                      Cross-posts this {type ? selectedMeta.badgeLabel.toLowerCase() : 'listing'} with all details &amp; poster to the Overview feed.
+                    </p>
                   </div>
                 </div>
-              ) : (
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full rounded-2xl border-2 border-dashed border-[#CFE2DE] dark:border-slate-700 bg-[#F7F8F5]/70 dark:bg-slate-800/40 hover:bg-[#EBF5F3]/60 py-5 px-4 flex flex-col items-center justify-center gap-1.5 text-center transition-colors"
+                  role="switch"
+                  aria-checked={alsoPostToWall}
+                  aria-label="Also share on Campus Wall"
+                  onClick={() => setAlsoPostToWall((prev) => !prev)}
+                  className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors mt-1 ${
+                    alsoPostToWall ? 'bg-[#387E89]' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
                 >
-                  <ImagePlus className="h-6 w-6 text-[#387E89]" />
-                  <span className="text-xs font-bold text-[#26363A] dark:text-slate-200">
-                    Upload Event Poster or Banner Image
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Compresses automatically &amp; can auto-read event details from the poster
-                  </span>
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      alsoPostToWall ? 'translate-x-4' : 'translate-x-1'
+                    }`}
+                  />
                 </button>
+              </div>
+              {alsoPostToWall && (
+                <input
+                  type="text"
+                  value={wallNote}
+                  onChange={(e) => setWallNote(e.target.value)}
+                  placeholder="Optional intro note for the Campus Wall post..."
+                  className="w-full rounded-xl border border-[#CFE2DE] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-[#26363A] dark:text-white placeholder:text-slate-400 focus:border-[#387E89] focus:outline-none"
+                />
               )}
             </div>
           </div>

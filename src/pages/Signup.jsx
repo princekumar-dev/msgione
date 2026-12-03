@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, Lock, User as UserIcon, Phone, Calendar, Building, GraduationCap, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, Phone, Building, GraduationCap, ShieldCheck, ArrowRight } from 'lucide-react';
 import BrandIdentity from '../components/BrandIdentity.jsx';
+import { MsgiSelect, MsgiDobSelector, DEPARTMENT_OPTIONS } from '../components/MsgiSelect.jsx';
 import apiClient from '../utils/apiClient.js';
 import { setAuth } from '../utils/auth.js';
+
+const BATCH_OPTIONS = Array.from({ length: 36 }, (_, i) => {
+  const yr = String(2030 - i);
+  return { value: yr, label: yr };
+});
 
 const ROLES = [
   { id: 'student', label: 'Student', icon: GraduationCap },
@@ -15,7 +21,7 @@ const ROLES = [
 export default function Signup() {
   const [form, setForm] = useState({
     name: '', email: '', password: '', role: 'student',
-    department: '', batch: '', section: '', phoneNumber: '', bio: '', dateOfBirth: ''
+    department: '', batch: '', section: '', rollNumber: '', employeeId: '', phoneNumber: '', bio: '', dateOfBirth: ''
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -45,6 +51,8 @@ export default function Signup() {
         department: form.department,
         batch: form.batch,
         section: form.section,
+        rollNumber: form.role === 'alumni' ? form.rollNumber : '',
+        employeeId: form.role === 'faculty' ? form.employeeId : '',
         phoneNumber: form.phoneNumber,
         bio: form.bio,
         dateOfBirth: form.dateOfBirth,
@@ -124,7 +132,14 @@ export default function Signup() {
                       <button
                         key={r.id}
                         type="button"
-                        onClick={() => setForm({ ...form, role: r.id })}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            role: r.id,
+                            department: r.id === 'admin' ? '' : prev.department,
+                            batch: r.id === 'faculty' || r.id === 'admin' ? '' : prev.batch,
+                          }))
+                        }
                         className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl text-sm font-semibold border transition-all duration-200 ${form.role === r.id ? 'bg-[#387E89] text-white border-[#387E89] shadow-premium' : `${color} hover:bg-[#F1F8F6] hover:border-[#66C7C0] border`}`}
                       >
                         <Icon className="h-4 w-4" />
@@ -136,31 +151,84 @@ export default function Signup() {
                 <input type="hidden" name="role" value={form.role} />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Department</label>
-                  <input name="department" className="input-premium" placeholder="CSE" value={form.department} onChange={handleChange} />
+              {form.role !== 'admin' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Department</label>
+                    <MsgiSelect
+                      value={form.department}
+                      onChange={(val) => setForm((prev) => ({ ...prev, department: val }))}
+                      options={DEPARTMENT_OPTIONS}
+                      placeholder="Select Department"
+                      icon={Building}
+                    />
+                  </div>
+                  {(form.role === 'student' || form.role === 'alumni') && (
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        {form.role === 'alumni' ? 'Graduation Batch' : 'Batch / Year'}
+                      </label>
+                      <MsgiSelect
+                        value={form.batch}
+                        onChange={(val) => setForm((prev) => ({ ...prev, batch: val }))}
+                        options={BATCH_OPTIONS}
+                        placeholder="Select Batch"
+                        icon={GraduationCap}
+                      />
+                    </div>
+                  )}
+                  {form.role === 'faculty' && (
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Faculty ID</label>
+                      <div className="relative">
+                        <ShieldCheck className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                        <input
+                          name="employeeId"
+                          className="input-premium pl-10"
+                          placeholder="e.g. FAC-1042"
+                          value={form.employeeId}
+                          onChange={handleChange}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Batch / Year</label>
-                  <input name="batch" className="input-premium" placeholder="2025" value={form.batch} onChange={handleChange} />
-                </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-2 gap-4">
+              {form.role === 'alumni' && (
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    College Register Number
+                  </label>
+                  <div className="relative">
+                    <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      name="rollNumber"
+                      type="text"
+                      required
+                      className="input-premium pl-10"
+                      placeholder="e.g. 311521104001"
+                      value={form.rollNumber}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4">
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Phone</label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                     <input name="phoneNumber" type="tel" className="input-premium pl-10" placeholder="+91 90000 00000" value={form.phoneNumber} onChange={handleChange} />
                   </div>
                 </div>
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Date of Birth</label>
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                    <input name="dateOfBirth" type="date" className="input-premium pl-10" value={form.dateOfBirth} onChange={handleChange} />
-                  </div>
+                  <MsgiDobSelector
+                    value={form.dateOfBirth}
+                    onChange={(val) => setForm((prev) => ({ ...prev, dateOfBirth: val }))}
+                  />
                 </div>
               </div>
 

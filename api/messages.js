@@ -5,14 +5,104 @@ import { fetchUserMediaProfiles, toAvatarUrl } from './mediaHelper.js';
 
 const badgeCache = new LRUCache({ max: 500, ttl: 12 * 1000 });
 const birthdayCountCache = new LRUCache({ max: 10, ttl: 5 * 60 * 1000 });
+const convParticipantsCache = new LRUCache({ max: 500, ttl: 5 * 60 * 1000 });
+const chatClients = new Map(); // userId -> Set<res>
+
+function emitChatEvent(userIds, eventName, payload) {
+  const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  userIds.forEach((uid) => {
+    const clients = chatClients.get(String(uid));
+    if (!clients) return;
+    clients.forEach((clientRes) => {
+      try {
+        clientRes.write(data);
+        clientRes.flush?.();
+      } catch {
+        // ignore broken stream; cleaned up on close
+      }
+    });
+  });
+}
 
 export default async function messagesHandler(req, res) {
+  if (req.method === 'GET' && req.path.endsWith('/stream')) return streamChatEvents(req, res);
   if (req.method === 'GET' && req.path.endsWith('/unread-count')) return getUnreadBadges(req, res);
   if (req.method === 'GET' && req.path.endsWith('/conversations')) return getConversations(req, res);
   if (req.method === 'POST' && req.path.endsWith('/conversations')) return createConversation(req, res);
   if (req.method === 'GET' && req.path.match(/\/conversation\/([^\/]+)\/messages$/)) return getMessages(req, res);
   if (req.method === 'POST' && req.path.match(/\/conversation\/([^\/]+)\/send$/)) return sendMessage(req, res);
+  if (req.method === 'POST' && req.path.match(/\/conversation\/([^\/]+)\/typing$/)) return sendTypingStatus(req, res);
+  if (req.method === 'POST' && req.path.match(/\/conversation\/([^\/]+)\/pin$/)) return togglePinMessage(req, res);
+  if (req.method === 'POST' && req.path.match(/\/message\/([^\/]+)\/react$/)) return reactToMessage(req, res);
+  if (req.method === 'PATCH' && req.path.match(/\/message\/([^\/]+)$/)) return editMessage(req, res);
+  if (req.method === 'DELETE' && req.path.match(/\/message\/([^\/]+)$/)) return deleteMessage(req, res);
   return res.status(404).json({ success: false, error: 'Message endpoint not found' });
+}
+
+async function sendTypingStatus(req, res) {
+  try {
+    const match = req.path.match(/\/conversation\/([^\/]+)\/typing$/);
+    const conversationId = match?.[1];
+    if (!conversationId) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
+
+    let participants = convParticipantsCache.get(conversationId);
+    if (!participants) {
+      const conv = await Conversation.findById(conversationId).select('participants').lean();
+      if (!conv) return res.status(404).json({ success: false, error: 'Conversation not found' });
+      participants = (conv.participants || []).map((id) => String(id));
+      convParticipantsCache.set(conversationId, participants);
+    }
+
+    if (!participants.includes(String(req.user.id))) {
+      return res.status(403).json({ success: false, error: 'Not a participant' });
+    }
+
+    const others = participants.filter((pid) => pid !== String(req.user.id));
+    emitChatEvent(others, 'typing', {
+      conversationId,
+      userId: req.user.id,
+      userName: req.user.name || 'Someone',
+      isTyping: Boolean(req.body?.isTyping),
+    });
+
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to send typing status' });
+  }
+}
+
+function streamChatEvents(req, res) {
+  const userId = String(req.user.id);
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  res.write(`event: connected\ndata: {"ok":true}\n\n`);
+
+  let clients = chatClients.get(userId);
+  if (!clients) {
+    clients = new Set();
+    chatClients.set(userId, clients);
+  }
+  clients.add(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(heartbeat);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    const set = chatClients.get(userId);
+    if (set) {
+      set.delete(res);
+      if (set.size === 0) chatClients.delete(userId);
+    }
+  });
 }
 
 async function getConversations(req, res) {
@@ -164,14 +254,12 @@ async function getMessages(req, res) {
     if (!conversationId) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
     const { limit = 50, skip = 0 } = req.query || {};
 
-    const messages = await Message.find({ conversationId })
-      .sort({ createdAt: -1 })
-      .limit(Number(limit))
-      .skip(Number(skip))
-      .lean();
-
-    // Mark incoming messages in this conversation as read by the viewer
-    await Promise.all([
+    const [messages, readResult] = await Promise.all([
+      Message.find({ conversationId })
+        .sort({ createdAt: -1 })
+        .limit(Number(limit))
+        .skip(Number(skip))
+        .lean(),
       Message.updateMany(
         { conversationId, senderId: { $ne: req.user.id }, readBy: { $ne: req.user.id } },
         { $addToSet: { readBy: req.user.id } }
@@ -182,6 +270,18 @@ async function getMessages(req, res) {
       ),
     ]);
     badgeCache.delete(req.user.id);
+
+    if (readResult?.modifiedCount > 0) {
+      Conversation.findById(conversationId)
+        .select('participants')
+        .lean()
+        .then((conv) => {
+          if (!conv?.participants) return;
+          const others = conv.participants.filter((pid) => String(pid) !== String(req.user.id));
+          emitChatEvent(others, 'messages_read', { conversationId, readerId: req.user.id });
+        })
+        .catch(() => {});
+    }
 
     const sanitizedMessages = messages.map((message) => ({
       ...message,
@@ -198,52 +298,221 @@ async function sendMessage(req, res) {
     const match = req.path.match(/\/conversation\/([^\/]+)\/send$/);
     const conversationId = match?.[1];
     if (!conversationId) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
-    const { text, media } = req.body || {};
+    const { text, media, replyTo } = req.body || {};
 
-    const conversation = await Conversation.findById(conversationId);
+    const [conversation, sender] = await Promise.all([
+      Conversation.findById(conversationId).select('participants').lean(),
+      User.findById(req.user.id).select('name profilePhoto updatedAt').lean(),
+    ]);
     if (!conversation) return res.status(404).json({ success: false, error: 'Conversation not found' });
-    if (!conversation.participants.includes(req.user.id)) {
+    if (!conversation.participants.some((id) => String(id) === String(req.user.id))) {
       return res.status(403).json({ success: false, error: 'Not a participant in this conversation' });
     }
 
-    const sender = await User.findById(req.user.id).select('name profilePhoto updatedAt').lean();
-    const message = await Message.create({
-      conversationId,
-      senderId: req.user.id,
-      senderName: sender ? sender.name : 'User',
-      senderPhoto: sender
-        ? toAvatarUrl(sender._id, sender.profilePhoto, sender.updatedAt)
-        : '',
-      text: text || '',
-      media: Array.isArray(media) ? media : [],
-      readBy: [req.user.id],
-    });
+    const now = new Date();
+    const [message] = await Promise.all([
+      Message.create({
+        conversationId,
+        senderId: req.user.id,
+        senderName: sender ? sender.name : 'User',
+        senderPhoto: sender
+          ? toAvatarUrl(sender._id, sender.profilePhoto, sender.updatedAt)
+          : '',
+        text: text || '',
+        media: Array.isArray(media) ? media : [],
+        ...(replyTo && replyTo.messageId ? { replyTo } : {}),
+        readBy: [req.user.id],
+      }),
+      Conversation.updateOne(
+        { _id: conversationId },
+        { $set: { lastMessage: text || '[Media]', lastMessageAt: now } }
+      ),
+    ]);
 
-    conversation.lastMessage = text || '[Media]';
-    conversation.lastMessageAt = new Date();
-    await conversation.save();
-
-    // Notify other participants & invalidate badge cache
-    const otherParticipants = conversation.participants.filter(id => id.toString() !== req.user.id);
+    // Invalidate badge cache and notify other participants asynchronously without blocking response
+    const otherParticipants = conversation.participants.filter((id) => id.toString() !== req.user.id);
     badgeCache.delete(req.user.id);
     otherParticipants.forEach((pid) => badgeCache.delete(String(pid)));
-    await Promise.all(otherParticipants.map(async (pid) => {
-      const participant = await User.findById(pid).select('email').lean();
-      if (!participant) return;
-      return Notification.create({
-        userId: pid,
-        userEmail: participant.email || '',
-        title: 'New message',
-        message: `${sender ? sender.name : 'Someone'} sent you a message`,
-        url: `/messages/${conversationId}`,
-        type: 'message',
-      });
-    }));
 
-    return res.status(201).json({ success: true, message });
+    res.status(201).json({ success: true, message });
+    emitChatEvent(otherParticipants, 'new_message', { conversationId, message });
+
+    if (otherParticipants.length > 0) {
+      User.find({ _id: { $in: otherParticipants } })
+        .select('email')
+        .lean()
+        .then((users) => {
+          const emailById = new Map(users.map((u) => [String(u._id), u.email || '']));
+          return Promise.all(
+            otherParticipants.map((pid) =>
+              Notification.create({
+                userId: pid,
+                userEmail: emailById.get(String(pid)) || '',
+                title: 'New message',
+                message: `${sender ? sender.name : 'Someone'} sent you a message`,
+                url: `/messages/${conversationId}`,
+                type: 'message',
+              })
+            )
+          );
+        })
+        .catch(() => {});
+    }
+    return;
   } catch (err) {
     console.error('Send message error:', err);
     return res.status(500).json({ success: false, error: 'Failed to send message' });
+  }
+}
+
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+async function reactToMessage(req, res) {
+  try {
+    const match = req.path.match(/\/message\/([^\/]+)\/react$/);
+    const messageId = match?.[1];
+    const emoji = typeof req.body?.emoji === 'string' ? req.body.emoji.trim().slice(0, 12) : '';
+    if (!messageId || !emoji) return res.status(400).json({ success: false, error: 'Message ID and emoji required' });
+
+    const msg = await Message.findById(messageId);
+    if (!msg || msg.isDeleted) return res.status(404).json({ success: false, error: 'Message not found' });
+
+    const conv = await Conversation.findById(msg.conversationId).select('participants').lean();
+    if (!conv || !conv.participants.some((id) => String(id) === String(req.user.id))) {
+      return res.status(403).json({ success: false, error: 'Not authorized' });
+    }
+
+    const existingIdx = (msg.reactions || []).findIndex((r) => String(r.userId) === String(req.user.id));
+    if (existingIdx !== -1) {
+      if (msg.reactions[existingIdx].emoji === emoji) {
+        msg.reactions.splice(existingIdx, 1);
+      } else {
+        msg.reactions[existingIdx].emoji = emoji;
+        msg.reactions[existingIdx].createdAt = new Date();
+      }
+    } else {
+      msg.reactions.push({ userId: req.user.id, emoji });
+    }
+    await msg.save();
+
+    emitChatEvent(conv.participants, 'message_updated', {
+      conversationId: String(msg.conversationId),
+      messageId: String(msg._id),
+      reactions: msg.reactions,
+    });
+
+    return res.json({ success: true, reactions: msg.reactions });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to react to message' });
+  }
+}
+
+async function editMessage(req, res) {
+  try {
+    const match = req.path.match(/\/message\/([^\/]+)$/);
+    const messageId = match?.[1];
+    const nextText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!messageId || !nextText) return res.status(400).json({ success: false, error: 'Message text is required' });
+
+    const msg = await Message.findById(messageId);
+    if (!msg || msg.isDeleted) return res.status(404).json({ success: false, error: 'Message not found' });
+    if (String(msg.senderId) !== String(req.user.id)) {
+      return res.status(403).json({ success: false, error: 'Only the sender can edit this message' });
+    }
+    if (Date.now() - new Date(msg.createdAt).getTime() > EDIT_WINDOW_MS) {
+      return res.status(400).json({ success: false, error: 'Messages can only be edited within 15 minutes' });
+    }
+
+    msg.text = nextText;
+    msg.editedAt = new Date();
+    await msg.save();
+
+    const conv = await Conversation.findById(msg.conversationId).select('participants').lean();
+    if (conv?.participants) {
+      emitChatEvent(conv.participants, 'message_updated', {
+        conversationId: String(msg.conversationId),
+        messageId: String(msg._id),
+        text: msg.text,
+        editedAt: msg.editedAt,
+      });
+    }
+
+    return res.json({ success: true, message: msg });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to edit message' });
+  }
+}
+
+async function deleteMessage(req, res) {
+  try {
+    const match = req.path.match(/\/message\/([^\/]+)$/);
+    const messageId = match?.[1];
+    if (!messageId) return res.status(400).json({ success: false, error: 'Invalid message ID' });
+
+    const msg = await Message.findById(messageId);
+    if (!msg) return res.status(404).json({ success: false, error: 'Message not found' });
+    if (String(msg.senderId) !== String(req.user.id)) {
+      return res.status(403).json({ success: false, error: 'Only the sender can delete this message' });
+    }
+
+    msg.isDeleted = true;
+    msg.text = '';
+    msg.media = [];
+    msg.reactions = [];
+    await msg.save();
+
+    const conv = await Conversation.findById(msg.conversationId).select('participants pinnedMessageId').lean();
+    if (conv && String(conv.pinnedMessageId) === String(msg._id)) {
+      await Conversation.updateOne({ _id: conv._id }, { $set: { pinnedMessageId: null } });
+    }
+    if (conv?.participants) {
+      emitChatEvent(conv.participants, 'message_updated', {
+        conversationId: String(msg.conversationId),
+        messageId: String(msg._id),
+        isDeleted: true,
+        text: '',
+        media: [],
+        reactions: [],
+      });
+      if (String(conv.pinnedMessageId) === String(msg._id)) {
+        emitChatEvent(conv.participants, 'conversation_pinned', {
+          conversationId: String(msg.conversationId),
+          pinnedMessageId: null,
+        });
+      }
+    }
+
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to delete message' });
+  }
+}
+
+async function togglePinMessage(req, res) {
+  try {
+    const match = req.path.match(/\/conversation\/([^\/]+)\/pin$/);
+    const conversationId = match?.[1];
+    const messageId = req.body?.messageId || null;
+    if (!conversationId) return res.status(400).json({ success: false, error: 'Invalid conversation ID' });
+
+    const conv = await Conversation.findById(conversationId).select('participants pinnedMessageId');
+    if (!conv || !conv.participants.some((id) => String(id) === String(req.user.id))) {
+      return res.status(403).json({ success: false, error: 'Not authorized' });
+    }
+
+    const nextPinnedId =
+      messageId && String(conv.pinnedMessageId) === String(messageId) ? null : messageId;
+    conv.pinnedMessageId = nextPinnedId;
+    await conv.save();
+
+    emitChatEvent(conv.participants, 'conversation_pinned', {
+      conversationId: String(conv._id),
+      pinnedMessageId: nextPinnedId ? String(nextPinnedId) : null,
+    });
+
+    return res.json({ success: true, pinnedMessageId: nextPinnedId ? String(nextPinnedId) : null });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to pin message' });
   }
 }
 

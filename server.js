@@ -49,16 +49,30 @@ const authLimiter = rateLimit({
 const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:5173',
+  ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : []),
+];
+
+const allowedOriginSuffixes = [
+  '.vercel.app',
+  '.onrender.com',
+  '.devtunnels.ms',
+  '.app.github.dev',
+  '.github.dev',
+  '.ngrok-free.app',
+  '.ngrok.io',
+  '.trycloudflare.com',
+  '.loca.lt',
 ];
 
 app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
     if (allowedOrigins.indexOf(origin) !== -1) return callback(null, true);
-    if (origin.endsWith('.vercel.app')) return callback(null, true);
-    if (origin.endsWith('.onrender.com')) return callback(null, true);
     try {
       const url = new URL(origin);
+      if (allowedOriginSuffixes.some((suffix) => url.hostname.endsWith(suffix))) {
+        return callback(null, true);
+      }
       if (
         url.hostname === 'localhost' ||
         url.hostname === '127.0.0.1' ||
@@ -109,7 +123,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
   res.setHeader('X-XSS-Protection', '1; mode=block');
-  res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data: https:; img-src 'self' data: https:; connect-src 'self' https: ws:;");
+  res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data: https:; img-src 'self' data: https:; connect-src 'self' https: ws: wss:;");
   next();
 });
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Award, BadgeCheck, BriefcaseBusiness, Handshake, HeartHandshake, MessageSquare, Plus, RefreshCw, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, BriefcaseBusiness, Handshake, HeartHandshake, MessageSquare, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from './GlassPanel.jsx';
 import { MsgiSelect } from './MsgiSelect.jsx';
@@ -46,6 +47,17 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
   const [applicants, setApplicants] = useState([]);
   const [applicantFilters, setApplicantFilters] = useState({ department: '', batch: '', skill: '' });
   const [saving, setSaving] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalTab, setModalTab] = useState('endorsements'); // 'endorsements' | 'projects'
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalOpen]);
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
@@ -312,51 +324,13 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
         ? 'Alumni giving & mentoring'
         : 'Campus support';
 
-  return (
-    <section id="campus-workspaces" className="scroll-mt-24 space-y-4" aria-labelledby="campus-workspaces-title">
-      {embedded ? (
-        <div className="flex items-center justify-between gap-3 px-1">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#387E89]">Active workflows</p>
-            <h2 id="campus-workspaces-title" className="mt-0.5 text-base font-bold text-[#26363A] dark:text-white">
-              {role === 'faculty'
-                ? 'Endorsements & Department Projects'
-                : role === 'alumni'
-                ? 'Endorsements & Mentorship'
-                : 'Endorsements & Department Opportunities'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={loadWorkspace}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE2DE] bg-gradient-to-r from-[#F4FAF9] to-[#EBF5F3] hover:from-[#EBF5F3] hover:to-[#E0F0ED] px-3 py-1.5 text-xs font-bold text-[#2D6D76] shadow-[0_1px_3px_rgba(56,126,137,0.08)] transition-all active:scale-95 disabled:opacity-60 dark:border-slate-700 dark:from-slate-800 dark:to-slate-800 dark:text-[#8DD7CF]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 text-[#387E89] dark:text-[#66C7C0] ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#387E89]">Trusted campus workflows</p>
-            <h2 id="campus-workspaces-title" className="mt-1 text-xl font-bold text-[#26363A] dark:text-white">{title}</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 dark:text-slate-400">
-              Requests are role-verified and coordinated with the right people, not processed as in-app payments.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={loadWorkspace}
-            disabled={loading}
-            className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-[#CFE2DE] bg-gradient-to-r from-[#F4FAF9] to-[#EBF5F3] hover:from-[#EBF5F3] hover:to-[#E0F0ED] px-3.5 py-2 text-xs font-bold text-[#2D6D76] shadow-[0_1px_3px_rgba(56,126,137,0.08)] transition-all active:scale-95 disabled:opacity-60 dark:border-slate-700 dark:from-slate-800 dark:to-slate-800 dark:text-[#8DD7CF]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 text-[#387E89] dark:text-[#66C7C0] ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Refreshing…' : 'Refresh workspace'}</span>
-          </button>
-        </div>
-      )}
+  const pendingEndorsementsCount = data.endorsements.filter((e) => e.status === 'pending' || e.status === 'in_chat').length;
+  const projectsMentorshipCount = role === 'alumni'
+    ? data.mentorshipRequests.length + data.applications.length
+    : data.openings.length + (role === 'student' ? data.mentors.length : 0);
 
+  const workspaceBody = (
+    <div className="space-y-4">
       {loadError && (
         <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
           Some campus tools could not be loaded. Retry to refresh them.
@@ -376,7 +350,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
         </div>
       )}
 
-      {role === 'student' && (
+      {role === 'student' && (!embedded || modalTab === 'endorsements') && (
         <GlassPanel padding="p-4 sm:p-5" className="bg-gradient-to-br from-[#F1F8F6] via-white to-[#F4F7FB] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -497,7 +471,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
         </GlassPanel>
       )}
 
-      {role === 'alumni' && (
+      {role === 'alumni' && (!embedded || modalTab === 'projects') && (
         <GlassPanel padding="p-4 sm:p-5" className="bg-gradient-to-br from-[#FFF4ED] via-white to-[#FAF8F2] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
           <div className="mb-3 flex items-center gap-2">
             <Handshake className="h-4 w-4 text-[#387E89]" />
@@ -560,7 +534,8 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 items-start animate-contentReveal">
+        <div className={`grid gap-4 ${embedded ? 'grid-cols-1' : 'lg:grid-cols-2'} items-start animate-contentReveal`}>
+          {(!embedded || modalTab === 'endorsements') && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#26363A] dark:text-white flex items-center gap-2">
@@ -761,7 +736,9 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
               </div>
             )}
           </div>
+          )}
 
+          {(!embedded || modalTab === 'projects') && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#26363A] dark:text-white flex items-center gap-2">
@@ -936,6 +913,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                 </div>
               ) : null}
           </div>
+          )}
         </div>
       )}
 
@@ -953,7 +931,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
         </GlassPanel>
       )}
 
-      {role === 'alumni' && (
+      {role === 'alumni' && (!embedded || modalTab === 'projects') && (
         <GlassPanel padding="p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2">
@@ -966,6 +944,187 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
           </div>
         </GlassPanel>
       )}
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        <section id="campus-workspaces" className="scroll-mt-24" aria-labelledby="campus-workspaces-title">
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="relative overflow-hidden w-full rounded-2xl border border-[#CFE2DE] bg-gradient-to-br from-[#F2FAF8] via-white to-[#EEF4FA] hover:border-[#387E89]/60 hover:shadow-[0_10px_28px_rgba(56,126,137,0.12)] dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 p-3.5 sm:px-5 sm:py-4 text-left shadow-sm transition-all group space-y-3 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-4"
+          >
+            <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-[#66C7C0]/15 blur-2xl" />
+            <div className="relative flex items-center justify-between gap-3 min-w-0 sm:flex-1">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#387E89] via-[#48B0A8] to-[#2D6D76] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(56,126,137,0.28)] flex-shrink-0">
+                  <Award className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#387E89]">Active Workflows</p>
+                  <h2 id="campus-workspaces-title" className="text-sm font-bold text-[#26363A] dark:text-white leading-snug">
+                    {role === 'faculty'
+                      ? 'Endorsements & Projects'
+                      : role === 'alumni'
+                      ? 'Endorsements & Mentorship'
+                      : 'Guidance & Mentorship'}
+                  </h2>
+                </div>
+              </div>
+              <span className="sm:hidden inline-flex items-center gap-1 rounded-xl bg-[#387E89] px-3 py-1.5 text-[11px] font-bold text-white shadow-[0_4px_12px_rgba(56,126,137,0.24)] flex-shrink-0">
+                Open <ArrowRight className="h-3 w-3" />
+              </span>
+            </div>
+
+            <div className="relative grid grid-cols-2 sm:flex sm:items-center gap-2 flex-shrink-0">
+              <div className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 sm:py-1.5 border ${
+                pendingEndorsementsCount > 0
+                  ? 'bg-amber-50/90 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300'
+                  : 'bg-white/90 border-[#DCE6E3] text-[#26363A] dark:bg-slate-800/90 dark:border-slate-700 dark:text-slate-200'
+              }`}>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <Award className="h-3.5 w-3.5 text-[#387E89]" />
+                  {pendingEndorsementsCount > 0 ? 'Pending' : 'Endorsements'}
+                </span>
+                <span className="text-xs font-black tabular-nums text-[#2D6D76] dark:text-[#8DD7CF]">
+                  {pendingEndorsementsCount > 0 ? pendingEndorsementsCount : data.endorsements.length}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#DCE6E3] px-3 py-2 sm:py-1.5 text-[#26363A] dark:bg-slate-800/90 dark:border-slate-700 dark:text-slate-200">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <BriefcaseBusiness className="h-3.5 w-3.5 text-[#387E89]" />
+                  {role === 'alumni' ? 'Mentorship' : 'Projects'}
+                </span>
+                <span className="text-xs font-black tabular-nums text-[#2D6D76] dark:text-[#8DD7CF]">
+                  {projectsMentorshipCount}
+                </span>
+              </div>
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-[#387E89] px-3.5 py-2 text-xs font-bold text-white shadow-[0_4px_12px_rgba(56,126,137,0.24)] group-hover:bg-[#2D6D76] transition-colors">
+                Open <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </div>
+          </button>
+        </section>
+
+        {modalOpen && createPortal(
+          <div
+            className="fixed inset-0 z-[115] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn"
+            onClick={() => setModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="workspace-modal-title"
+              className="w-full sm:max-w-3xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#E5EAE7] dark:border-slate-700 bg-[#F7F8F5] dark:bg-slate-900 shadow-2xl overflow-hidden animate-slideUp"
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 bg-white dark:bg-slate-900 border-b border-[#E5EAE7] dark:border-slate-800 flex-shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#387E89] to-[#2D6D76] text-white flex items-center justify-center shadow-sm flex-shrink-0">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#387E89]">Active Workflows</p>
+                    <h2 id="workspace-modal-title" className="text-sm sm:text-base font-bold text-[#26363A] dark:text-white truncate">
+                      Endorsement, Mentorship &amp; Project Guidance
+                    </h2>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={loadWorkspace}
+                    disabled={loading}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#CFE2DE] bg-[#F4FAF9] hover:bg-[#EBF5F3] px-2.5 py-1.5 text-[11px] font-bold text-[#2D6D76] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-[#8DD7CF]"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline">{loading ? 'Refreshing…' : 'Refresh'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    aria-label="Close modal"
+                    className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Tabs */}
+              <div className="grid grid-cols-2 gap-2 px-4 sm:px-6 py-2.5 bg-white/80 dark:bg-slate-900/90 border-b border-[#E5EAE7] dark:border-slate-800 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setModalTab('endorsements')}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                    modalTab === 'endorsements'
+                      ? 'bg-[#387E89] text-white shadow-sm'
+                      : 'bg-[#F7F8F5] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  <span>Endorsements &amp; Guidance</span>
+                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                    modalTab === 'endorsements' ? 'bg-white/20 text-white' : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
+                  }`}>
+                    {data.endorsements.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalTab('projects')}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                    modalTab === 'projects'
+                      ? 'bg-[#387E89] text-white shadow-sm'
+                      : 'bg-[#F7F8F5] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <BriefcaseBusiness className="h-3.5 w-3.5" />
+                  <span>{role === 'alumni' ? 'Mentorship & Referrals' : 'Projects & Mentorship'}</span>
+                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                    modalTab === 'projects' ? 'bg-white/20 text-white' : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
+                  }`}>
+                    {projectsMentorshipCount}
+                  </span>
+                </button>
+              </div>
+
+              {/* Scrollable Modal Body */}
+              <div data-lenis-prevent className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                {workspaceBody}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+      </>
+    );
+  }
+
+  return (
+    <section id="campus-workspaces" className="scroll-mt-24 space-y-4" aria-labelledby="campus-workspaces-title">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#387E89]">Trusted campus workflows</p>
+          <h2 id="campus-workspaces-title" className="mt-1 text-xl font-bold text-[#26363A] dark:text-white">{title}</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 dark:text-slate-400">
+            Requests are role-verified and coordinated with the right people, not processed as in-app payments.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadWorkspace}
+          disabled={loading}
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-[#CFE2DE] bg-gradient-to-r from-[#F4FAF9] to-[#EBF5F3] hover:from-[#EBF5F3] hover:to-[#E0F0ED] px-3.5 py-2 text-xs font-bold text-[#2D6D76] shadow-[0_1px_3px_rgba(56,126,137,0.08)] transition-all active:scale-95 disabled:opacity-60 dark:border-slate-700 dark:from-slate-800 dark:to-slate-800 dark:text-[#8DD7CF]"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 text-[#387E89] dark:text-[#66C7C0] ${loading ? 'animate-spin' : ''}`} />
+          <span>{loading ? 'Refreshing…' : 'Refresh workspace'}</span>
+        </button>
+      </div>
+      {workspaceBody}
     </section>
   );
 }

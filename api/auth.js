@@ -47,6 +47,7 @@ async function handleLogin(req, res) {
       user: {
         id: user._id.toString(),
         email: user.email,
+        personalEmail: user.personalEmail || '',
         name: user.name,
         role: user.role,
         institution: user.institution,
@@ -77,7 +78,7 @@ async function handleLogin(req, res) {
 async function handleSignup(req, res) {
   try {
     const {
-      email, password, name, role, institution, department,
+      email, personalEmail, password, name, role, institution, department,
       batch, section, rollNumber, employeeId, graduationYear,
       phoneNumber, bio, dateOfBirth,
     } = req.body || {};
@@ -88,6 +89,9 @@ async function handleSignup(req, res) {
 
     if (!['student', 'faculty', 'alumni', 'admin'].includes(role)) {
       return res.status(400).json({ success: false, error: 'Invalid role' });
+    }
+    if (role === 'alumni' && !String(rollNumber || '').trim()) {
+      return res.status(400).json({ success: false, error: 'College register number is required for alumni' });
     }
 
     const existing = await User.findOne({ email: email.toLowerCase() });
@@ -100,6 +104,7 @@ async function handleSignup(req, res) {
 
     const user = await User.create({
       email: email.toLowerCase(),
+      personalEmail: typeof personalEmail === 'string' ? personalEmail.trim().toLowerCase() : '',
       password: hashedPassword,
       name: name.trim(),
       role,
@@ -123,6 +128,7 @@ async function handleSignup(req, res) {
       user: {
         id: user._id.toString(),
         email: user.email,
+        personalEmail: user.personalEmail || '',
         name: user.name,
         role: user.role,
         institution: user.institution,
