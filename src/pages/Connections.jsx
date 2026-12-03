@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -24,6 +24,7 @@ import { useToast } from '../components/ToastContext.jsx';
 import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 
 const communityMemoryCache = new Map();
+const communityFilterCache = new Map();
 
 function readCommunityCache(userId) {
   if (!userId) return null;
@@ -73,22 +74,36 @@ export default function Connections({ user }) {
   const [endorsingSkill, setEndorsingSkill] = useState('');
   const [tab, setTab] = useState('discover');
   const tabSlideClass = useTabSlideDirection(tab, ['discover', 'requests', 'network']);
+  const roleSlideClass = useTabSlideDirection(roleFilter, ['all', 'student', 'faculty', 'alumni']);
   const [loading, setLoading] = useState(() => !initialCache);
   const [loadError, setLoadError] = useState(false);
+  const allUsersPoolRef = useRef(initialCache?.results || []);
 
   const loadAll = useCallback(async (filters = {}) => {
     const activeFilters = Object.fromEntries(
       Object.entries(filters).filter(([, value]) => value && value !== 'all')
     );
     const hasFilters = Object.keys(activeFilters).length > 0;
+    const filterKey = `${userId}:${JSON.stringify(activeFilters)}`;
     const cached = !hasFilters ? readCommunityCache(userId) : null;
+    const filterCached = hasFilters ? communityFilterCache.get(filterKey) : null;
     if (cached) {
+      allUsersPoolRef.current = cached.results || [];
       setResults(cached.results || []);
       setPending(cached.pending || []);
       setMyConnections(cached.myConnections || []);
       setLoading(false);
+    } else if (filterCached) {
+      setResults(filterCached);
+      setLoading(false);
+    } else if (hasFilters && allUsersPoolRef.current.length > 0) {
+      setResults(allUsersPoolRef.current);
+      setLoading(false);
     } else {
-      setLoading(true);
+      setResults((prev) => {
+        if (prev.length === 0) setLoading(true);
+        return prev;
+      });
     }
     setLoadError(false);
     try {
@@ -105,10 +120,20 @@ export default function Connections({ user }) {
         : null;
       const nextConns = cRes.status === 'fulfilled' && cRes.value?.success ? cRes.value.connections || [] : null;
 
-      if (nextResults) setResults(nextResults); else failed = true;
+      if (nextResults) {
+        if (!hasFilters) allUsersPoolRef.current = nextResults;
+        setResults((prev) => {
+          const prevIds = prev.map((u) => `${u._id}:${u.connectionStatus || ''}`).join(',');
+          const nextIds = nextResults.map((u) => `${u._id}:${u.connectionStatus || ''}`).join(',');
+          return prevIds === nextIds ? prev : nextResults;
+        });
+      } else failed = true;
       if (nextPending) setPending(nextPending); else failed = true;
       if (nextConns) setMyConnections(nextConns); else failed = true;
 
+      if (hasFilters && nextResults) {
+        communityFilterCache.set(filterKey, nextResults);
+      }
       if (!hasFilters && nextResults && nextPending && nextConns) {
         writeCommunityCache(userId, {
           results: nextResults,
@@ -167,6 +192,9 @@ export default function Connections({ user }) {
   };
 
   const handleRoleChange = (nextRole) => {
+    if (allUsersPoolRef.current.length > 0) {
+      setResults(allUsersPoolRef.current);
+    }
     setRoleFilter(nextRole);
     syncSearchParams({ role: nextRole });
   };
@@ -378,26 +406,19 @@ export default function Connections({ user }) {
             ]}
           />
 
-          <div className="grid grid-cols-4 gap-2 sm:flex sm:items-center sm:gap-2.5 overflow-x-auto no-scrollbar">
-            {[
-              { id: 'all', label: 'All Roles' },
-              { id: 'student', label: 'Students' },
-              { id: 'faculty', label: 'Faculty' },
-              { id: 'alumni', label: 'Alumni' },
-            ].map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => handleRoleChange(r.id)}
-                className={`px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold text-center whitespace-nowrap border transition-colors ${roleFilter === r.id
-                  ? 'bg-[#387E89] text-white border-[#387E89] shadow-sm'
-                  : 'bg-[#F7F8F5] dark:bg-slate-800 text-[#26363A] dark:text-slate-300 border-[#E5EAE7] dark:border-slate-700 hover:border-[#387E89]/50'
-                  }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+          <MsgiSlidingTabs
+            activeKey={roleFilter}
+            onChange={handleRoleChange}
+            containerClassName="grid grid-cols-4 gap-2 sm:flex sm:items-center sm:gap-2.5 overflow-x-auto no-scrollbar p-1 rounded-full bg-[#F7F8F5] dark:bg-slate-800/70 border border-[#E5EAE7] dark:border-slate-700"
+            buttonClassName="px-2 sm:px-3.5 py-1 text-xs font-bold text-center !rounded-full"
+            pillClassName="!rounded-full bg-[#387E89] shadow-sm"
+            tabs={[
+              { id: 'all', content: 'All Roles' },
+              { id: 'student', content: 'Students' },
+              { id: 'faculty', content: 'Faculty' },
+              { id: 'alumni', content: 'Alumni' },
+            ]}
+          />
         </div>
 
         <form onSubmit={handleSearch} className="space-y-2.5">
@@ -448,8 +469,8 @@ export default function Connections({ user }) {
               aria-expanded={showFilters}
               aria-label="Toggle filters"
               className={`sm:hidden h-10 px-3 flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border text-xs font-bold transition-colors ${showFilters || activeFilterCount > 0
-                  ? 'bg-[#EAF3F2] border-[#387E89]/40 text-[#2F6A73] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]'
-                  : 'bg-[#F7F8F5] border-[#DCE4E0] text-[#26363A] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
+                ? 'bg-[#EAF3F2] border-[#387E89]/40 text-[#2F6A73] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]'
+                : 'bg-[#F7F8F5] border-[#DCE4E0] text-[#26363A] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
                 }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -539,211 +560,218 @@ export default function Connections({ user }) {
 
       {/* Tab Content */}
       <div key={tab} className={tabSlideClass}>
-      {tab === 'discover' && (
-        loading ? (
-          <DirectorySkeleton count={6} />
-        ) : filteredResults.length === 0 ? (
-          <GlassPanel padding="p-10 text-center">
-            <p className="text-sm text-slate-500">No matching students, faculty, or alumni found.</p>
-          </GlassPanel>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredResults.map((person) => {
-              const isConnected = person.connectionStatus === 'accepted';
-              const isPending = person.connectionStatus === 'pending' || sentRequests[person._id] === 'sent';
-              const roleAccent =
-                person.role === 'alumni'
-                  ? {
-                    hairline: 'bg-[#F1A78C]',
-                    avatar: 'bg-[#387E89] text-white',
-                  }
-                  : person.role === 'faculty'
-                    ? {
-                      hairline: 'bg-[#66C7C0]',
-                      avatar: 'bg-[#2D6D76] text-white',
-                    }
-                    : person.role === 'admin'
+        {tab === 'discover' && (
+          <div key={roleFilter} className={roleSlideClass}>
+            {loading ? (
+              <DirectorySkeleton count={6} />
+            ) : filteredResults.length === 0 ? (
+              <GlassPanel padding="p-10 text-center">
+                <p className="text-sm text-slate-500">No matching students, faculty, or alumni found.</p>
+              </GlassPanel>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredResults.map((person) => {
+                  const isConnected = person.connectionStatus === 'accepted';
+                  const isPending = person.connectionStatus === 'pending' || sentRequests[person._id] === 'sent';
+                  const roleAccent =
+                    person.role === 'alumni'
                       ? {
-                        hairline: 'bg-[#26363A]',
-                        avatar: 'bg-[#26363A] text-white',
-                      }
-                      : {
-                        hairline: 'bg-[#387E89]',
+                        hairline: 'bg-[#F1A78C]',
                         avatar: 'bg-[#387E89] text-white',
-                      };
-
-              return (
-                <div
-                  key={person._id}
-                  className="network-directory-card relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-5 flex flex-col transition-all duration-200 hover:border-[#C5D8D3] hover:shadow-[0_12px_28px_rgba(38,54,58,0.07)]"
-                >
-                  <div className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] ${roleAccent.hairline}`} />
-
-                  <div className="relative flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Link to={`/profile/${person._id}`} className="flex-shrink-0">
-                        {person.profilePhoto ? (
-                          <img
-                            src={person.profilePhoto}
-                            alt={person.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="network-directory-card__avatar w-12 h-12 rounded-2xl object-cover ring-2 ring-[#E5EAE7] dark:ring-slate-700 shadow-sm"
-                          />
-                        ) : (
-                          <div className={`network-directory-card__avatar w-12 h-12 rounded-2xl font-bold text-sm flex items-center justify-center shadow-sm ${roleAccent.avatar}`}>
-                            {getInitials(person.name)}
-                          </div>
-                        )}
-                      </Link>
-                      <div className="min-w-0">
-                        <Link to={`/profile/${person._id}`} className="group">
-                          <h3 className="network-directory-card__name font-bold text-sm sm:text-[15px] text-[#26363A] dark:text-white truncate group-hover:text-[#387E89] transition-colors">
-                            {person.name}
-                          </h3>
-                        </Link>
-                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                          {[person.department, person.batch ? `Batch ${person.batch}` : null].filter(Boolean).join(' · ') || 'MSEC Campus'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className={`text-[10px] font-bold border px-2.5 py-0.5 rounded-full flex-shrink-0 ${getRoleColor(person.role)}`}>
-                      {getRoleLabel(person.role)}
-                    </span>
-                  </div>
-
-                  {(person.profession || person.company || person.institution || person.location?.city) && (() => {
-                    const rawProf = (person.profession || '').trim();
-                    const atParts = rawProf.includes(' @ ') ? rawProf.split(' @ ') : null;
-                    let degreeOrRole = atParts ? atParts[0].trim() : rawProf;
-                    if (person.role === 'student' && person.department && /^B\.(?:E|Tech)\.?\s+[A-Za-z&]+\s+Undergrad$/i.test(degreeOrRole)) {
-                      degreeOrRole = degreeOrRole.replace(/^(B\.(?:E|Tech)\.?\s+)[A-Za-z&]+(\s+Undergrad)$/i, `$1${person.department}$2`);
-                    }
-                    const orgOrCollege = (person.company || (atParts ? atParts[1] : '') || person.institution || '').trim();
-                    const RoleMetaIcon = person.role === 'student' ? GraduationCap : Building;
-
-                    return (
-                      <div className="space-y-1.5 pb-2.5 border-b border-[#F1F5F3] dark:border-slate-800/80">
-                        {(degreeOrRole || orgOrCollege) && (
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            <RoleMetaIcon className="h-3.5 w-3.5 text-[#387E89] flex-shrink-0" />
-                            {degreeOrRole && (
-                              <span className="text-xs font-semibold text-[#26363A] dark:text-slate-100 truncate">
-                                {degreeOrRole}
-                              </span>
-                            )}
-                            {orgOrCollege && (
-                              <span className="inline-flex items-center rounded-md bg-[#EAF3F2] dark:bg-[#387E89]/20 border border-[#D4E6E2] dark:border-[#387E89]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#2F6A73] dark:text-[#8DD7CF] flex-shrink-0">
-                                {orgOrCollege}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        {person.location?.city && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                            <MapPin className="h-3.5 w-3.5 text-[#387E89] flex-shrink-0" />
-                            <span className="truncate">
-                              {person.location.city}
-                              {person.location.country ? `, ${person.location.country}` : ''}
-                            </span>
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 mt-2.5 line-clamp-2 min-h-[2.4rem]">
-                    {person.bio || 'MSEC campus network member'}
-                  </p>
-
-                  {Array.isArray(person.skills) && person.skills.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                      {person.skills.slice(0, 3).map((sk) => (
-                        <span
-                          key={sk}
-                          className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-lg bg-[#F4F7F6] dark:bg-slate-800 text-[#354B4F] dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700/60 ${user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? 'cursor-pointer hover:border-[#387E89] hover:text-[#2D6D76]' : ''}`}
-                          title={user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? `Endorse ${sk}` : undefined}
-                          onClick={user?.role === 'faculty' && person.role === 'student' && person.department === user.department
-                            ? () => handleEndorseSkill(person, sk)
-                            : undefined}
-                          role={user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? 'button' : undefined}
-                          tabIndex={user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? 0 : undefined}
-                          onKeyDown={user?.role === 'faculty' && person.role === 'student' && person.department === user.department
-                            ? (event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                handleEndorseSkill(person, sk);
-                              }
+                      }
+                      : person.role === 'faculty'
+                        ? {
+                          hairline: 'bg-[#F1A78C]',
+                          avatar: 'bg-[#387E89] text-white',
+                        }
+                        : person.role === 'faculty'
+                          ? {
+                            hairline: 'bg-[#66C7C0]',
+                            avatar: 'bg-[#2D6D76] text-white',
+                          }
+                          : person.role === 'admin'
+                            ? {
+                              hairline: 'bg-[#26363A]',
+                              avatar: 'bg-[#26363A] text-white',
                             }
-                            : undefined}
-                        >
-                          {sk}
-                          {endorsingSkill === `${person._id}:${sk}` ? ' · Saving…' : user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? ' · Endorse' : ''}
-                        </span>
-                      ))}
-                      {person.skills.length > 3 && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#EAF3F2] text-[#2F6A73]">
-                          +{person.skills.length - 3}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                            : {
+                              hairline: 'bg-[#387E89]',
+                              avatar: 'bg-[#387E89] text-white',
+                            };
 
-                  {(person.facultyEndorsements?.length > 0 || person.campusBadges?.length > 0) && (
-                    <div className="mt-2.5 flex flex-wrap gap-1">
-                      {person.facultyEndorsements?.slice(0, 2).map((endorsement) => (
-                        <span key={endorsement._id} className="inline-flex items-center gap-1 rounded-full bg-[#E8F4F1] px-2 py-0.5 text-[9px] font-bold text-[#2D6D76] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]">
-                          <ShieldCheck className="h-3 w-3" /> {endorsement.skill}
-                        </span>
-                      ))}
-                      {person.campusBadges?.map((badge) => (
-                        <span key={badge.id} className="rounded-full bg-[#FFF1E9] px-2 py-0.5 text-[9px] font-bold text-[#8A4632] dark:bg-[#E88B6B]/20 dark:text-[#F1A78C]">
-                          {badge.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2 mt-auto pt-3.5 border-t border-[#EEF2F0] dark:border-slate-800">
-                    {isConnected ? (
-                      <button
-                        type="button"
-                        onClick={() => handleMessage(person._id)}
-                        className="flex-1 btn-royal text-white py-2 text-xs font-bold flex items-center justify-center gap-1.5"
-                      >
-                        <MessageSquare className="h-3.5 w-3.5" /> Message
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isPending}
-                        onClick={() => handleConnect(person._id)}
-                        className="flex-1 btn-royal text-white py-2 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
-                      >
-                        {isPending ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" /> Pending
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus className="h-3.5 w-3.5" /> Connect
-                          </>
-                        )}
-                      </button>
-                    )}
-                    <Link
-                      to={`/profile/${person._id}`}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  return (
+                    <div
+                      key={person._id}
+                      className="network-directory-card relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-[#E5EAE7] dark:border-slate-800 p-5 flex flex-col transition-all duration-200 hover:border-[#C5D8D3] hover:shadow-[0_12px_28px_rgba(38,54,58,0.07)]"
                     >
-                      Profile
-                    </Link>
-                  </div>
-                </div>
-              );
-            })}
+                      <div className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] ${roleAccent.hairline}`} />
+
+                      <div className="relative flex items-start justify-between gap-3 mb-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Link to={`/profile/${person._id}`} className="flex-shrink-0">
+                            {person.profilePhoto ? (
+                              <img
+                                src={person.profilePhoto}
+                                alt={person.name}
+                                loading="lazy"
+                                decoding="async"
+                                className="network-directory-card__avatar w-12 h-12 rounded-2xl object-cover ring-2 ring-[#E5EAE7] dark:ring-slate-700 shadow-sm"
+                              />
+                            ) : (
+                              <div className={`network-directory-card__avatar w-12 h-12 rounded-2xl font-bold text-sm flex items-center justify-center shadow-sm ${roleAccent.avatar}`}>
+                                {getInitials(person.name)}
+                              </div>
+                            )}
+                          </Link>
+                          <div className="min-w-0">
+                            <Link to={`/profile/${person._id}`} className="group">
+                              <h3 className="network-directory-card__name font-bold text-sm sm:text-[15px] text-[#26363A] dark:text-white truncate group-hover:text-[#387E89] transition-colors">
+                                {person.name}
+                              </h3>
+                            </Link>
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {[person.department, person.batch ? `Batch ${person.batch}` : null].filter(Boolean).join(' · ') || 'MSEC Campus'}
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`text-[10px] font-bold border px-2.5 py-0.5 rounded-full flex-shrink-0 ${getRoleColor(person.role)}`}>
+                          {getRoleLabel(person.role)}
+                        </span>
+                      </div>
+
+                      {(person.profession || person.company || person.institution || person.location?.city) && (() => {
+                        const rawProf = (person.profession || '').trim();
+                        const atParts = rawProf.includes(' @ ') ? rawProf.split(' @ ') : null;
+                        let degreeOrRole = atParts ? atParts[0].trim() : rawProf;
+                        if (person.role === 'student' && person.department && /^B\.(?:E|Tech)\.?\s+[A-Za-z&]+\s+Undergrad$/i.test(degreeOrRole)) {
+                          degreeOrRole = degreeOrRole.replace(/^(B\.(?:E|Tech)\.?\s+)[A-Za-z&]+(\s+Undergrad)$/i, `$1${person.department}$2`);
+                        }
+                        const orgOrCollege = (person.company || (atParts ? atParts[1] : '') || person.institution || '').trim();
+                        const RoleMetaIcon = person.role === 'student' ? GraduationCap : Building;
+
+                        return (
+                          <div className="space-y-1.5 pb-2.5 border-b border-[#F1F5F3] dark:border-slate-800/80">
+                            {(degreeOrRole || orgOrCollege) && (
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <RoleMetaIcon className="h-3.5 w-3.5 text-[#387E89] flex-shrink-0" />
+                                {degreeOrRole && (
+                                  <span className="text-xs font-semibold text-[#26363A] dark:text-slate-100 truncate">
+                                    {degreeOrRole}
+                                  </span>
+                                )}
+                                {orgOrCollege && (
+                                  <span className="inline-flex items-center rounded-md bg-[#EAF3F2] dark:bg-[#387E89]/20 border border-[#D4E6E2] dark:border-[#387E89]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#2F6A73] dark:text-[#8DD7CF] flex-shrink-0">
+                                    {orgOrCollege}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {person.location?.city && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                                <MapPin className="h-3.5 w-3.5 text-[#387E89] flex-shrink-0" />
+                                <span className="truncate">
+                                  {person.location.city}
+                                  {person.location.country ? `, ${person.location.country}` : ''}
+                                </span>
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 mt-2.5 line-clamp-2 min-h-[2.4rem]">
+                        {person.bio || 'MSEC campus network member'}
+                      </p>
+
+                      {Array.isArray(person.skills) && person.skills.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                          {person.skills.slice(0, 3).map((sk) => (
+                            <span
+                              key={sk}
+                              className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-lg bg-[#F4F7F6] dark:bg-slate-800 text-[#354B4F] dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700/60 ${user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? 'cursor-pointer hover:border-[#387E89] hover:text-[#2D6D76]' : ''}`}
+                              title={user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? `Endorse ${sk}` : undefined}
+                              onClick={user?.role === 'faculty' && person.role === 'student' && person.department === user.department
+                                ? () => handleEndorseSkill(person, sk)
+                                : undefined}
+                              role={user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? 'button' : undefined}
+                              tabIndex={user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? 0 : undefined}
+                              onKeyDown={user?.role === 'faculty' && person.role === 'student' && person.department === user.department
+                                ? (event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    handleEndorseSkill(person, sk);
+                                  }
+                                }
+                                : undefined}
+                            >
+                              {sk}
+                              {endorsingSkill === `${person._id}:${sk}` ? ' · Saving…' : user?.role === 'faculty' && person.role === 'student' && person.department === user.department ? ' · Endorse' : ''}
+                            </span>
+                          ))}
+                          {person.skills.length > 3 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#EAF3F2] text-[#2F6A73]">
+                              +{person.skills.length - 3}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {(person.facultyEndorsements?.length > 0 || person.campusBadges?.length > 0) && (
+                        <div className="mt-2.5 flex flex-wrap gap-1">
+                          {person.facultyEndorsements?.slice(0, 2).map((endorsement) => (
+                            <span key={endorsement._id} className="inline-flex items-center gap-1 rounded-full bg-[#E8F4F1] px-2 py-0.5 text-[9px] font-bold text-[#2D6D76] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]">
+                              <ShieldCheck className="h-3 w-3" /> {endorsement.skill}
+                            </span>
+                          ))}
+                          {person.campusBadges?.map((badge) => (
+                            <span key={badge.id} className="rounded-full bg-[#FFF1E9] px-2 py-0.5 text-[9px] font-bold text-[#8A4632] dark:bg-[#E88B6B]/20 dark:text-[#F1A78C]">
+                              {badge.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 mt-auto pt-3.5 border-t border-[#EEF2F0] dark:border-slate-800">
+                        {isConnected ? (
+                          <button
+                            type="button"
+                            onClick={() => handleMessage(person._id)}
+                            className="flex-1 btn-royal text-white py-2 text-xs font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" /> Message
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleConnect(person._id)}
+                            className="flex-1 btn-royal text-white py-2 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                          >
+                            {isPending ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" /> Pending
+                              </>
+                            ) : (
+                              <>
+                                <UserPlus className="h-3.5 w-3.5" /> Connect
+                              </>
+                            )}
+                          </button>
+                        )}
+                        <Link
+                          to={`/profile/${person._id}`}
+                          className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          Profile
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )
-      )}
+        )}
 
       {tab === 'requests' && (
         pending.length === 0 ? (
@@ -755,95 +783,98 @@ export default function Connections({ user }) {
             {pending.map((req) => {
               const sender = req.requesterId;
               return (
-                <GlassPanel key={req._id} className="network-directory-card" padding="p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {sender?.profilePhoto ? (
-                      <img
-                        src={sender.profilePhoto}
-                        alt={sender?.name || 'Member'}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
-                      />
-                    ) : (
-                      <div className="network-directory-card__avatar w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                        {getInitials(sender?.name)}
+                  <GlassPanel key={req._id} className="network-directory-card" padding="p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {sender?.profilePhoto ? (
+                        <img
+                          src={sender.profilePhoto}
+                          alt={sender?.name || 'Member'}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
+                        />
+                      ) : (
+                        <div className="network-directory-card__avatar w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                          {getInitials(sender?.name)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="network-directory-card__name text-sm font-bold text-slate-900 dark:text-white truncate">{sender?.name}</p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {getRoleLabel(sender?.role)} {sender?.department ? `· ${sender.department}` : ''}
+                        </p>
                       </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="network-directory-card__name text-sm font-bold text-slate-900 dark:text-white truncate">{sender?.name}</p>
-                      <p className="text-xs text-slate-500 truncate">
-                        {getRoleLabel(sender?.role)} {sender?.department ? `· ${sender.department}` : ''}
-                      </p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleRespond(req._id, 'accept')}
-                      className="btn-royal text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1"
-                    >
-                      <Check className="h-3.5 w-3.5" /> Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRespond(req._id, 'reject')}
-                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600"
-                      aria-label="Ignore"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </GlassPanel>
-              );
-            })}
-          </div>
-        )
-      )}
-
-      {tab === 'network' && (
-        connectedPeople.length === 0 ? (
-          <GlassPanel padding="p-10 text-center">
-            <p className="text-sm text-slate-500">No connections yet. Explore the map and Discover tab above!</p>
-          </GlassPanel>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {connectedPeople.map((person) => (
-              <GlassPanel key={person._id} className="network-directory-card" padding="p-4 flex items-center justify-between gap-3">
-                <Link to={`/profile/${person._id}`} className="flex items-center gap-3 min-w-0">
-                  {person.profilePhoto ? (
-                    <img
-                      src={person.profilePhoto}
-                      alt={person.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
-                    />
-                  ) : (
-                    <div className="network-directory-card__avatar w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                      {getInitials(person.name)}
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleRespond(req._id, 'accept')}
+                        className="btn-royal text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRespond(req._id, 'reject')}
+                        className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600"
+                        aria-label="Ignore"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="network-directory-card__name text-sm font-bold text-slate-900 dark:text-white truncate">{person.name}</p>
-                    <p className="text-xs text-slate-500 truncate">
-                      {getRoleLabel(person.role)} {person.department ? `· ${person.department}` : ''}
-                    </p>
-                  </div>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => handleMessage(person._id)}
-                  className="btn-royal text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1 flex-shrink-0"
-                >
-                  <MessageSquare className="h-3.5 w-3.5" /> Chat
-                </button>
-              </GlassPanel>
-            ))}
-          </div>
-        )
-      )}
-      </div>
+                  </GlassPanel>
+        );
+              })}
     </div>
+  )
+        )
+}
+
+{
+  tab === 'network' && (
+    connectedPeople.length === 0 ? (
+      <GlassPanel padding="p-10 text-center">
+        <p className="text-sm text-slate-500">No connections yet. Explore the map and Discover tab above!</p>
+      </GlassPanel>
+    ) : (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {connectedPeople.map((person) => (
+          <GlassPanel key={person._id} className="network-directory-card" padding="p-4 flex items-center justify-between gap-3">
+            <Link to={`/profile/${person._id}`} className="flex items-center gap-3 min-w-0">
+              {person.profilePhoto ? (
+                <img
+                  src={person.profilePhoto}
+                  alt={person.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-11 h-11 rounded-full object-cover flex-shrink-0 border border-slate-200 dark:border-slate-700"
+                />
+              ) : (
+                <div className="network-directory-card__avatar w-11 h-11 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                  {getInitials(person.name)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="network-directory-card__name text-sm font-bold text-slate-900 dark:text-white truncate">{person.name}</p>
+                <p className="text-xs text-slate-500 truncate">
+                  {getRoleLabel(person.role)} {person.department ? `· ${person.department}` : ''}
+                </p>
+              </div>
+            </Link>
+            <button
+              type="button"
+              onClick={() => handleMessage(person._id)}
+              className="btn-royal text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1 flex-shrink-0"
+            >
+              <MessageSquare className="h-3.5 w-3.5" /> Chat
+            </button>
+          </GlassPanel>
+        ))}
+      </div>
+    )
+  )
+}
+      </div >
+    </div >
   );
 }

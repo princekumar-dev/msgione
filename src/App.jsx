@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { Component, useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
@@ -27,6 +27,33 @@ const RouteFallback = (
     <MsgiLoader label="Loading" />
   </div>
 );
+
+class RouteErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[calc(100dvh-11rem)] w-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-sm font-bold text-[#26363A] dark:text-white">Could not load this view.</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-xl bg-[#387E89] text-white text-xs font-bold shadow-sm hover:bg-[#2D6D76]"
+          >
+            Reload Page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function getNavIndex(pathname) {
   if (pathname === '/' || pathname === '/dashboard' || pathname === '/feed') return 0;
@@ -194,6 +221,7 @@ export default function App() {
     <ToastProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AppShell user={user} onLogout={() => { setIsAuth(false); setUser(null); }}>
+          <RouteErrorBoundary>
           <Suspense fallback={RouteFallback}>
             <Routes>
               <Route path="/login" element={<Navigate to="/dashboard" replace />} />
@@ -214,6 +242,7 @@ export default function App() {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
+          </RouteErrorBoundary>
         </AppShell>
       </BrowserRouter>
     </ToastProvider>

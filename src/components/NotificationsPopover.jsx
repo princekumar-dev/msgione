@@ -5,6 +5,7 @@ import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, 
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
 import { MsgiLoader } from './MsgiLoader.jsx';
+import MsgiSlidingTabs, { SmoothHeightContainer, useTabSlideDirection } from './MsgiSlidingTabs.jsx';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
 function renderHighlightedMessage(text, isBirthday) {
@@ -38,6 +39,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
   const [todayBirthdays, setTodayBirthdays] = useState([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState('all'); // 'all' | 'requests' | 'birthdays'
+  const filterSlideClass = useTabSlideDirection(filter, ['all', 'requests', 'birthdays']);
   const [busyIds, setBusyIds] = useState({});
   const [wishInputs, setWishInputs] = useState({});
 
@@ -501,51 +503,45 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
         </div>
 
         {/* Filter Tabs */}
-        <div className="grid grid-cols-3 gap-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-900/40 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => setFilter('all')}
-            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition-all text-center ${
-              filter === 'all'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-            }`}
-          >
-            All ({notifications.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('requests')}
-            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition-all text-center ${
-              filter === 'requests'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-            }`}
-          >
-            Requests {pendingRequestCount > 0 ? `(${pendingRequestCount})` : ''}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('birthdays')}
-            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold transition-all inline-flex items-center justify-center gap-1 ${
+        <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-900/40 flex-shrink-0">
+          <MsgiSlidingTabs
+            activeKey={filter}
+            onChange={setFilter}
+            containerClassName="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700"
+            buttonClassName="w-full py-1.5 px-2 text-[11px] font-bold"
+            inactiveTextClassName="text-slate-600 dark:text-slate-300 hover:text-[#387E89]"
+            pillClassName={
               filter === 'birthdays'
-                ? 'bg-gradient-to-r from-[#EC7CA8] to-[#E56997] text-white shadow-sm'
-                : 'text-[#B54877] dark:text-pink-300 bg-gradient-to-r from-[#FFF9FB] to-[#FCEBF2] dark:bg-slate-800/70 border border-[#F4C7D8] dark:border-rose-800/60 hover:brightness-95'
-            }`}
-          >
-            <Cake className="h-3 w-3" /> Birthdays {birthdayUnreadCount > 0 ? `(${birthdayUnreadCount})` : todayBirthdays.length > 0 ? `(${todayBirthdays.length})` : ''}
-          </button>
+                ? 'bg-gradient-to-r from-[#EC7CA8] to-[#E56997] shadow-sm'
+                : 'bg-gradient-to-r from-[#387E89] to-[#2C656E] shadow-sm'
+            }
+            tabs={[
+              { id: 'all', content: `All (${notifications.length})` },
+              { id: 'requests', content: `Requests${pendingRequestCount > 0 ? ` (${pendingRequestCount})` : ''}` },
+              {
+                id: 'birthdays',
+                content: (
+                  <>
+                    <Cake className="h-3 w-3" /> Birthdays{' '}
+                    {birthdayUnreadCount > 0 ? `(${birthdayUnreadCount})` : todayBirthdays.length > 0 ? `(${todayBirthdays.length})` : ''}
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
 
         {/* Scrollable List */}
         <div
           data-lenis-prevent
-          className={`flex-1 min-h-[240px] overflow-y-auto overscroll-contain p-3 ${
+          className={`flex-1 min-h-[240px] overflow-y-auto overscroll-contain ${
             filter === 'birthdays'
-              ? 'space-y-3.5 bg-gradient-to-b from-[#FFFDFD] via-[#FFF8FA] to-[#FDF2F6] dark:from-slate-900 dark:to-slate-900'
-              : 'space-y-2.5'
+              ? 'bg-gradient-to-b from-[#FFFDFD] via-[#FFF8FA] to-[#FDF2F6] dark:from-slate-900 dark:to-slate-900'
+              : ''
           }`}
         >
+          <SmoothHeightContainer>
+          <div key={filter} className={`p-3 ${filter === 'birthdays' ? 'space-y-3.5' : 'space-y-2.5'} ${filterSlideClass}`}>
           {loading ? (
             <MsgiLoader label="Loading notifications…" size="sm" />
           ) : filter === 'birthdays' ? (
@@ -923,6 +919,8 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
               );
             })
           )}
+          </div>
+          </SmoothHeightContainer>
         </div>
       </div>
     </div>,
