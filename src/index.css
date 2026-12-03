@@ -11,6 +11,11 @@
     @apply bg-[#F7F8F5] text-[#26363A] antialiased selection:bg-[#387E89] selection:text-white overflow-x-hidden;
     font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
   }
+  html.msgi-modal-open,
+  body.msgi-modal-open {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Plus Jakarta Sans', Outfit, system-ui, sans-serif;
     @apply tracking-tight;

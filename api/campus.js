@@ -17,7 +17,7 @@ import {
   User,
 } from '../models.js';
 
-const AID_CATEGORIES = ['competition', 'certification', 'hardware', 'cloud', 'other'];
+const AID_CATEGORIES = ['project-prototype', 'tuition-fees', 'exam-fees', 'competition', 'certification', 'hardware', 'cloud', 'other'];
 const OPENING_TYPES = ['research-lab', 'capstone', 'project'];
 const PLEDGE_KINDS = ['cash', 'direct-payment', 'voucher'];
 const MAX_AID_AMOUNT = 1000000;
@@ -25,11 +25,14 @@ const MAX_AID_AMOUNT = 1000000;
 export default async function campusHandler(req, res) {
   const path = req.path.replace(/\/+$/, '') || '/';
 
+  if (req.method === 'GET' && path === '/aid/faculty') return getAidFacultyList(req, res);
   if (req.method === 'GET' && path === '/aid') return getAidRequests(req, res);
   if (req.method === 'POST' && path === '/aid') return createAidRequest(req, res);
   if (req.method === 'POST' && path.match(/^\/aid\/[^/]+\/verify$/)) return verifyAidRequest(req, res);
   if (req.method === 'POST' && path.match(/^\/aid\/[^/]+\/pledge$/)) return createAidPledge(req, res);
   if (req.method === 'POST' && path.match(/^\/aid\/[^/]+\/close$/)) return closeAidRequest(req, res);
+  if (req.method === 'POST' && path.match(/^\/aid\/[^/]+\/chat$/)) return startAidChat(req, res);
+  if (req.method === 'POST' && path.match(/^\/aid\/[^/]+\/feedback$/)) return submitAidFeedback(req, res);
 
   if (req.method === 'GET' && path === '/openings') return getOpenings(req, res);
   if (req.method === 'POST' && path === '/openings') return createOpening(req, res);
@@ -45,6 +48,7 @@ export default async function campusHandler(req, res) {
   if (req.method === 'POST' && path.match(/^\/mentorship\/request\/[^/]+$/)) return createMentorshipRequest(req, res);
   if (req.method === 'GET' && path === '/mentorship/requests') return getMentorshipRequests(req, res);
   if (req.method === 'PATCH' && path.match(/^\/mentorship\/requests\/[^/]+$/)) return updateMentorshipRequest(req, res);
+  if (req.method === 'POST' && path.match(/^\/mentorship\/requests\/[^/]+\/feedback$/)) return submitMentorshipFeedback(req, res);
 
   if (req.method === 'POST' && path.match(/^\/skills\/[^/]+\/endorse$/)) return endorseStudentSkill(req, res);
   if (req.method === 'GET' && path.match(/^\/impact\/[^/]+$/)) return getImpact(req, res);
@@ -102,6 +106,20 @@ async function sendNotifications(userIds, title, message, url) {
   }
 }
 
+async function getAidFacultyList(req, res) {
+  try {
+    const faculty = await User.find({ role: 'faculty' })
+      .select('name department designation profilePhoto')
+      .sort({ name: 1 })
+      .limit(100)
+      .lean();
+    return res.json({ success: true, faculty });
+  } catch (error) {
+    console.error('Faculty list load error:', error);
+    return res.status(500).json({ success: false, error: 'Could not load faculty verifiers' });
+  }
+}
+
 async function getAidRequests(req, res) {
   try {
     let filter = {};
@@ -109,8 +127,9 @@ async function getAidRequests(req, res) {
       filter = { $or: [{ studentId: req.user.id }, { status: 'verified' }] };
     } else if (req.user.role === 'faculty') {
       const faculty = await User.findById(req.user.id).select('department').lean();
-      if (!faculty?.department) return res.json({ success: true, requests: [] });
-      filter = { department: faculty.department, status: { $ne: 'closed' } };
+      const orClauses = [{ assignedFacultyId: req.user.id }];
+      if (faculty?.department) orClauses.push({ department: faculty.department });
+      filter = { $or: orClauses, status: { $ne: 'closed' } };
     } else if (req.user.role === 'alumni') {
       filter = { status: 'verified' };
     } else if (req.user.role !== 'admin') {
@@ -121,7 +140,8 @@ async function getAidRequests(req, res) {
       .sort({ createdAt: -1 })
       .limit(100)
       .populate('studentId', 'name role department batch profilePhoto')
-      .populate('verifiedBy', 'name role department')
+      .populate('assignedFacultyId', 'name role department designation profilePhoto')
+      .populate('verifiedBy', 'name role department designation')
       .lean();
     const requestIds = requests.map((request) => request._id);
     const [pledgeCounts, myPledges] = await Promise.all([
@@ -160,6 +180,10 @@ async function createAidRequest(req, res) {
     const title = cleanText(req.body?.title, 120);
     const purpose = cleanText(req.body?.purpose, 240);
     const description = cleanText(req.body?.description, 1500);
+    const eligibilityCriteria = cleanText(req.body?.eligibilityCriteria, 800);
+    const timeline = cleanText(req.body?.timeline, 120);
+    const teamMembers = cleanText(req.body?.teamMembers, 300);
+    const assignedFacultyId = isValidId(req.body?.assignedFacultyId) ? req.body.assignedFacultyId : null;
     const category = req.body?.category;
     const amountNeeded = Number(req.body?.amountNeeded);
     if (!title || !purpose || !description || !AID_CATEGORIES.includes(category)) {
@@ -181,8 +205,20 @@ async function createAidRequest(req, res) {
       title,
       purpose,
       description,
+      eligibilityCriteria,
+      timeline,
+      teamMembers,
+      assignedFacultyId,
       amountNeeded,
     });
+    if (assignedFacultyId) {
+      await sendNotifications(
+        [assignedFacultyId],
+        'New funding verification request',
+        `${req.user.name} chose you to verify "${title}" (₹${amountNeeded.toLocaleString('en-IN')}).`,
+        '/launchpad'
+      );
+    }
     return res.status(201).json({ success: true, request });
   } catch (error) {
     console.error('Aid request creation error:', error);
@@ -202,24 +238,30 @@ async function verifyAidRequest(req, res) {
       AidRequest.findById(requestId).lean(),
     ]);
     if (!request) return res.status(404).json({ success: false, error: 'Aid request not found' });
-    if (!faculty?.department || faculty.department.toLowerCase() !== request.department.toLowerCase()) {
-      return res.status(403).json({ success: false, error: 'Only faculty from the student’s department can verify this request' });
+    const isAssignedFaculty = request.assignedFacultyId && String(request.assignedFacultyId) === String(req.user.id);
+    const isSameDept = faculty?.department && faculty.department.toLowerCase() === request.department.toLowerCase();
+    if (!isAssignedFaculty && !isSameDept) {
+      return res.status(403).json({ success: false, error: 'Only assigned faculty or department faculty can verify this request' });
     }
     if (request.status !== 'pending') {
       return res.status(409).json({ success: false, error: 'This request is no longer awaiting verification' });
     }
+    const action = req.body?.action === 'decline' ? 'decline' : 'verify';
     const verificationNote = cleanText(req.body?.note, 500);
+    const nextStatus = action === 'decline' ? 'closed' : 'verified';
     const verified = await AidRequest.findOneAndUpdate(
-      { _id: requestId, status: 'pending', department: request.department },
-      { $set: { status: 'verified', verifiedBy: req.user.id, verificationNote, verifiedAt: new Date() } },
+      { _id: requestId, status: 'pending' },
+      { $set: { status: nextStatus, verifiedBy: req.user.id, verificationNote, verifiedAt: new Date() } },
       { new: true }
     ).lean();
     if (!verified) return res.status(409).json({ success: false, error: 'This request was already reviewed' });
 
     await sendNotifications(
       [request.studentId],
-      'Student aid request verified',
-      'A faculty member from your department verified your request. It is now visible to alumni.',
+      action === 'decline' ? 'Funding request closed by faculty' : 'Funding request verified for alumni',
+      action === 'decline'
+        ? `Faculty closed your request${verificationNote ? `: ${verificationNote}` : '.'}`
+        : 'A faculty member verified your request. It is now visible to alumni sponsors.',
       '/launchpad'
     );
     return res.json({ success: true, request: verified });
@@ -337,6 +379,59 @@ async function closeAidRequest(req, res) {
   } catch (error) {
     console.error('Aid request close error:', error);
     return res.status(500).json({ success: false, error: 'Could not close the aid request' });
+  }
+}
+
+async function startAidChat(req, res) {
+  try {
+    const requestId = req.path.split('/')[2];
+    if (!isValidId(requestId)) return res.status(400).json({ success: false, error: 'Invalid aid request' });
+    const request = await AidRequest.findById(requestId).lean();
+    if (!request) return res.status(404).json({ success: false, error: 'Funding request not found' });
+
+    let targetUserId = req.body?.targetUserId;
+    if (!isValidId(targetUserId)) {
+      if (req.user.role === 'faculty' || req.user.role === 'alumni') {
+        targetUserId = String(request.studentId);
+      } else {
+        targetUserId = String(request.verifiedBy || request.assignedFacultyId || '');
+      }
+    }
+    if (!isValidId(targetUserId) || String(targetUserId) === String(req.user.id)) {
+      return res.status(400).json({ success: false, error: 'Select a valid person to chat with' });
+    }
+    const conversation = await getOrCreateDirectConversation(req.user.id, targetUserId);
+    if (!request.conversationId && (req.user.role === 'faculty' || String(targetUserId) === String(request.assignedFacultyId))) {
+      await AidRequest.findByIdAndUpdate(requestId, { $set: { conversationId: conversation._id } });
+    }
+    return res.json({ success: true, conversationId: conversation._id });
+  } catch (error) {
+    console.error('Aid chat error:', error);
+    return res.status(500).json({ success: false, error: 'Could not start funding chat' });
+  }
+}
+
+async function submitAidFeedback(req, res) {
+  try {
+    const requestId = req.path.split('/')[2];
+    if (!isValidId(requestId)) return res.status(400).json({ success: false, error: 'Invalid funding request' });
+    const signals = Array.isArray(req.body?.signals)
+      ? [...new Set(req.body.signals.map((s) => cleanText(s, 40)).filter(Boolean))].slice(0, 6)
+      : [];
+    const note = cleanText(req.body?.note, 400);
+    if (signals.length === 0 && !note) {
+      return res.status(400).json({ success: false, error: 'Select at least one feedback tag or add a note' });
+    }
+    const request = await AidRequest.findByIdAndUpdate(
+      requestId,
+      { $set: { feedbackSignals: signals, feedbackNote: note, feedbackSubmittedAt: new Date() } },
+      { new: true }
+    ).lean();
+    if (!request) return res.status(404).json({ success: false, error: 'Funding request not found' });
+    return res.json({ success: true, request });
+  } catch (error) {
+    console.error('Aid feedback error:', error);
+    return res.status(500).json({ success: false, error: 'Could not save feedback' });
   }
 }
 
@@ -546,64 +641,130 @@ async function updateEventRSVP(req, res) {
   }
 }
 
+function getDayStart() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
 async function getMentorAvailability(req, res) {
   try {
-    if (req.user.role === 'alumni' && req.query?.mine === 'true') {
+    if (['alumni', 'faculty'].includes(req.user.role) && req.query?.mine === 'true') {
       const availability = await AlumniAvailability.findOne({ alumniId: req.user.id }).lean();
+      const weekStart = getWeekStart();
+      const dayStart = getDayStart();
+      const [usedThisWeek, usedToday] = await Promise.all([
+        MentorshipRequest.countDocuments({
+          alumniId: req.user.id,
+          weekStart,
+          status: { $in: ['requested', 'completed'] },
+        }),
+        MentorshipRequest.countDocuments({
+          alumniId: req.user.id,
+          createdAt: { $gte: dayStart },
+          status: { $in: ['requested', 'completed'] },
+        }),
+      ]);
+      const base = availability || { isOpen: false, weeklyLimit: 3, dailyLimit: 2, topics: [] };
       return res.json({
         success: true,
-        availability: availability || { isOpen: false, weeklyLimit: 3, topics: [] },
+        availability: {
+          dailyLimit: 2,
+          ...base,
+          usedThisWeek,
+          usedToday,
+        },
       });
     }
     const weekStart = getWeekStart();
+    const dayStart = getDayStart();
     const mentors = await AlumniAvailability.find({ isOpen: true })
-      .populate('alumniId', 'name department graduationYear profession company profilePhoto location')
+      .populate('alumniId', 'name role department designation graduationYear profession company profilePhoto location')
       .lean();
     const mentorIds = mentors.map((mentor) => mentor.alumniId?._id).filter(Boolean);
-    const counts = await MentorshipRequest.aggregate([
-      { $match: { alumniId: { $in: mentorIds }, weekStart, status: { $in: ['requested', 'completed'] } } },
-      { $group: { _id: '$alumniId', count: { $sum: 1 } } },
+    const [weekCounts, dayCounts] = await Promise.all([
+      MentorshipRequest.aggregate([
+        { $match: { alumniId: { $in: mentorIds }, weekStart, status: { $in: ['requested', 'completed'] } } },
+        { $group: { _id: '$alumniId', count: { $sum: 1 } } },
+      ]),
+      MentorshipRequest.aggregate([
+        { $match: { alumniId: { $in: mentorIds }, createdAt: { $gte: dayStart }, status: { $in: ['requested', 'completed'] } } },
+        { $group: { _id: '$alumniId', count: { $sum: 1 } } },
+      ]),
     ]);
-    const countMap = new Map(counts.map((row) => [String(row._id), row.count]));
+    const weekCountMap = new Map(weekCounts.map((row) => [String(row._id), row.count]));
+    const dayCountMap = new Map(dayCounts.map((row) => [String(row._id), row.count]));
     return res.json({
       success: true,
       mentors: mentors
         .filter((mentor) => mentor.alumniId)
         .map((mentor) => {
-          const used = countMap.get(String(mentor.alumniId._id)) || 0;
+          const usedWeek = weekCountMap.get(String(mentor.alumniId._id)) || 0;
+          const usedDay = dayCountMap.get(String(mentor.alumniId._id)) || 0;
+          const dailyLimit = mentor.dailyLimit || 2;
           return {
             ...mentor,
-            usedThisWeek: used,
-            remainingSlots: Math.max(0, mentor.weeklyLimit - used),
+            mentorRole: mentor.alumniId.role || mentor.mentorRole || 'alumni',
+            usedThisWeek: usedWeek,
+            usedToday: usedDay,
+            dailyLimit,
+            remainingSlots: Math.max(0, mentor.weeklyLimit - usedWeek),
+            remainingToday: Math.max(0, dailyLimit - usedDay),
           };
         })
-        .filter((mentor) => mentor.remainingSlots > 0),
+        .filter((mentor) => mentor.remainingSlots > 0 && mentor.remainingToday > 0),
     });
   } catch (error) {
     console.error('Mentor availability load error:', error);
-    return res.status(500).json({ success: false, error: 'Could not load alumni office hours' });
+    return res.status(500).json({ success: false, error: 'Could not load mentor availability' });
   }
 }
 
 async function updateMentorAvailability(req, res) {
   try {
-    if (req.user.role !== 'alumni') return res.status(403).json({ success: false, error: 'Only alumni can manage office-hour availability' });
+    if (!['alumni', 'faculty'].includes(req.user.role)) {
+      return res.status(403).json({ success: false, error: 'Only faculty and alumni can manage mentoring slots' });
+    }
     const weeklyLimit = Number(req.body?.weeklyLimit);
+    const dailyLimit = req.body?.dailyLimit !== undefined ? Number(req.body.dailyLimit) : 2;
     if (typeof req.body?.isOpen !== 'boolean' || !Number.isInteger(weeklyLimit) || weeklyLimit < 1 || weeklyLimit > 20) {
       return res.status(400).json({ success: false, error: 'Choose whether you are open and set a weekly limit from 1 to 20' });
+    }
+    if (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 10) {
+      return res.status(400).json({ success: false, error: 'Set a daily limit from 1 to 10' });
     }
     const topics = Array.isArray(req.body?.topics)
       ? [...new Set(req.body.topics.map((topic) => cleanText(topic, 50)).filter(Boolean))].slice(0, 8)
       : [];
-    const availability = await AlumniAvailability.findOneAndUpdate(
-      { alumniId: req.user.id },
-      { $set: { isOpen: req.body.isOpen, weeklyLimit, topics } },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    ).lean();
-    return res.json({ success: true, availability });
+    const weekStart = getWeekStart();
+    const dayStart = getDayStart();
+    const [availability, usedThisWeek, usedToday] = await Promise.all([
+      AlumniAvailability.findOneAndUpdate(
+        { alumniId: req.user.id },
+        { $set: { isOpen: req.body.isOpen, weeklyLimit, dailyLimit, topics, mentorRole: req.user.role } },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+      ).lean(),
+      MentorshipRequest.countDocuments({
+        alumniId: req.user.id,
+        weekStart,
+        status: { $in: ['requested', 'completed'] },
+      }),
+      MentorshipRequest.countDocuments({
+        alumniId: req.user.id,
+        createdAt: { $gte: dayStart },
+        status: { $in: ['requested', 'completed'] },
+      }),
+    ]);
+    return res.json({
+      success: true,
+      availability: {
+        ...availability,
+        usedThisWeek,
+        usedToday,
+      },
+    });
   } catch (error) {
     console.error('Mentor availability update error:', error);
-    return res.status(500).json({ success: false, error: 'Could not update office-hour availability' });
+    return res.status(500).json({ success: false, error: 'Could not update mentoring availability' });
   }
 }
 
@@ -624,65 +785,78 @@ async function getOrCreateDirectConversation(firstUserId, secondUserId) {
 
 async function createMentorshipRequest(req, res) {
   try {
-    if (req.user.role !== 'student') return res.status(403).json({ success: false, error: 'Only students can request alumni office hours' });
-    const alumniId = req.path.split('/').pop();
+    if (req.user.role !== 'student') return res.status(403).json({ success: false, error: 'Only students can request mentorship' });
+    const mentorId = req.path.split('/').pop();
     const topic = cleanText(req.body?.topic, 120);
     const message = cleanText(req.body?.message, 500);
-    if (!isValidId(alumniId) || !topic) return res.status(400).json({ success: false, error: 'Choose an alumni mentor and add a topic' });
-    const [alumni, availability] = await Promise.all([
-      User.findById(alumniId).select('role name').lean(),
-      AlumniAvailability.findOne({ alumniId, isOpen: true }).lean(),
+    const projectDetails = cleanText(req.body?.projectDetails, 400);
+    if (!isValidId(mentorId) || !topic) return res.status(400).json({ success: false, error: 'Choose a mentor and add a topic' });
+    const [mentor, availability] = await Promise.all([
+      User.findById(mentorId).select('role name').lean(),
+      AlumniAvailability.findOne({ alumniId: mentorId, isOpen: true }).lean(),
     ]);
-    if (!alumni || alumni.role !== 'alumni' || !availability) {
-      return res.status(404).json({ success: false, error: 'This alumnus is not currently accepting office-hour requests' });
+    if (!mentor || !['alumni', 'faculty'].includes(mentor.role) || !availability) {
+      return res.status(404).json({ success: false, error: 'This mentor is not currently accepting requests' });
     }
     const weekStart = getWeekStart();
-    const usedSlots = await MentorshipRequest.countDocuments({
-      alumniId,
-      weekStart,
-      status: { $in: ['requested', 'completed'] },
-    });
+    const dayStart = getDayStart();
+    const [usedSlots, usedToday] = await Promise.all([
+      MentorshipRequest.countDocuments({
+        alumniId: mentorId,
+        weekStart,
+        status: { $in: ['requested', 'completed'] },
+      }),
+      MentorshipRequest.countDocuments({
+        alumniId: mentorId,
+        createdAt: { $gte: dayStart },
+        status: { $in: ['requested', 'completed'] },
+      }),
+    ]);
     if (usedSlots >= availability.weeklyLimit) {
-      return res.status(409).json({ success: false, error: 'This alumnus has filled their weekly office-hour slots' });
+      return res.status(409).json({ success: false, error: 'This mentor has filled their weekly mentoring slots' });
     }
-    const conversation = await getOrCreateDirectConversation(req.user.id, alumniId);
+    if (usedToday >= (availability.dailyLimit || 2)) {
+      return res.status(409).json({ success: false, error: 'This mentor has filled their daily mentoring slots' });
+    }
+    const conversation = await getOrCreateDirectConversation(req.user.id, mentorId);
     const request = await MentorshipRequest.create({
-      alumniId,
+      alumniId: mentorId,
       studentId: req.user.id,
       topic,
       message,
+      projectDetails,
       weekStart,
       conversationId: conversation._id,
     });
     const confirmedUsage = await MentorshipRequest.countDocuments({
-      alumniId,
+      alumniId: mentorId,
       weekStart,
       status: { $in: ['requested', 'completed'] },
     });
     if (confirmedUsage > availability.weeklyLimit) {
       await MentorshipRequest.deleteOne({ _id: request._id });
-      return res.status(409).json({ success: false, error: 'This alumnus has filled their weekly office-hour slots' });
+      return res.status(409).json({ success: false, error: 'This mentor has filled their weekly mentoring slots' });
     }
     await sendNotifications(
-      [alumniId],
-      'New alumni office-hour request',
-      `${req.user.name} requested a ${topic} session.`,
+      [mentorId],
+      'New mentorship request',
+      `${req.user.name} requested ${topic} mentorship.`,
       `/messages/${conversation._id}`
     );
     return res.status(201).json({ success: true, request, conversationId: conversation._id });
   } catch (error) {
-    if (error?.code === 11000) return res.status(409).json({ success: false, error: 'You already requested an office hour with this alumnus this week' });
+    if (error?.code === 11000) return res.status(409).json({ success: false, error: 'You already requested mentorship with this mentor this week' });
     console.error('Mentorship request error:', error);
-    return res.status(500).json({ success: false, error: 'Could not request an office hour' });
+    return res.status(500).json({ success: false, error: 'Could not submit mentorship request' });
   }
 }
 
 async function getMentorshipRequests(req, res) {
   try {
-    if (!['student', 'alumni', 'admin'].includes(req.user.role)) {
+    if (!['student', 'faculty', 'alumni', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ success: false, error: 'You cannot view mentorship requests' });
     }
-    const filter = req.user.role === 'alumni'
+    const filter = ['alumni', 'faculty'].includes(req.user.role)
       ? { alumniId: req.user.id }
       : req.user.role === 'student'
         ? { studentId: req.user.id }
@@ -691,7 +865,7 @@ async function getMentorshipRequests(req, res) {
       .sort({ createdAt: -1 })
       .limit(100)
       .populate('studentId', 'name department batch profilePhoto')
-      .populate('alumniId', 'name profession company profilePhoto')
+      .populate('alumniId', 'name role department designation profession company profilePhoto')
       .lean();
     return res.json({ success: true, requests });
   } catch (error) {
@@ -702,27 +876,51 @@ async function getMentorshipRequests(req, res) {
 
 async function updateMentorshipRequest(req, res) {
   try {
-    if (!['alumni', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ success: false, error: 'Only the alumnus can update this mentorship request' });
+    if (!['alumni', 'faculty', 'admin'].includes(req.user.role)) {
+      return res.status(403).json({ success: false, error: 'Only the mentor can update this mentorship request' });
     }
     const requestId = req.path.split('/').pop();
     const action = req.body?.action;
     const status = action === 'complete' ? 'completed' : action === 'decline' ? 'declined' : null;
     if (!isValidId(requestId) || !status) return res.status(400).json({ success: false, error: 'Choose complete or decline' });
     const filter = { _id: requestId, status: 'requested' };
-    if (req.user.role === 'alumni') filter.alumniId = req.user.id;
+    if (['alumni', 'faculty'].includes(req.user.role)) filter.alumniId = req.user.id;
     const request = await MentorshipRequest.findOneAndUpdate(filter, { $set: { status } }, { new: true }).lean();
     if (!request) return res.status(404).json({ success: false, error: 'Open mentorship request not found' });
     await sendNotifications(
       [request.studentId],
-      status === 'completed' ? 'Mentorship marked complete' : 'Office-hour request declined',
-      status === 'completed' ? 'Your alumni mentor marked the session complete.' : 'Your office-hour request was declined.',
+      status === 'completed' ? 'Mentorship marked complete' : 'Mentorship request declined',
+      status === 'completed' ? 'Your mentor marked the session complete.' : 'Your mentorship request was declined.',
       `/messages/${request.conversationId}`
     );
     return res.json({ success: true, request });
   } catch (error) {
     console.error('Mentorship request update error:', error);
     return res.status(500).json({ success: false, error: 'Could not update this mentorship request' });
+  }
+}
+
+async function submitMentorshipFeedback(req, res) {
+  try {
+    const requestId = req.path.split('/')[2];
+    if (!isValidId(requestId)) return res.status(400).json({ success: false, error: 'Invalid mentorship request' });
+    const signals = Array.isArray(req.body?.signals)
+      ? [...new Set(req.body.signals.map((s) => cleanText(s, 40)).filter(Boolean))].slice(0, 6)
+      : [];
+    const note = cleanText(req.body?.note, 400);
+    if (signals.length === 0 && !note) {
+      return res.status(400).json({ success: false, error: 'Select at least one feedback tag or add a note' });
+    }
+    const request = await MentorshipRequest.findByIdAndUpdate(
+      requestId,
+      { $set: { feedbackSignals: signals, feedbackNote: note, feedbackSubmittedAt: new Date() } },
+      { new: true }
+    ).lean();
+    if (!request) return res.status(404).json({ success: false, error: 'Mentorship request not found' });
+    return res.json({ success: true, request });
+  } catch (error) {
+    console.error('Mentorship feedback error:', error);
+    return res.status(500).json({ success: false, error: 'Could not save feedback' });
   }
 }
 
@@ -952,7 +1150,7 @@ async function referOpportunityApplicant(req, res) {
   }
 }
 
-const ENDORSEMENT_CATEGORIES = ['event', 'competition', 'research', 'certification', 'other'];
+const ENDORSEMENT_CATEGORIES = ['project', 'event', 'competition', 'research', 'certification', 'other'];
 const HELPFULNESS_SIGNALS = ['Very Helpful', 'Clear Guidance', 'Fast Response', 'Great Mentor'];
 
 function computeDominanceScore(metrics = {}) {

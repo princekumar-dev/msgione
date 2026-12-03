@@ -221,18 +221,26 @@ const AidRequestSchema = new mongoose.Schema({
   batch: { type: String, trim: true },
   category: {
     type: String,
-    enum: ['competition', 'certification', 'hardware', 'cloud', 'other'],
+    enum: ['project-prototype', 'tuition-fees', 'exam-fees', 'competition', 'certification', 'hardware', 'cloud', 'other'],
     required: true,
   },
   title: { type: String, required: true, trim: true, maxlength: 120 },
   purpose: { type: String, required: true, trim: true, maxlength: 240 },
   description: { type: String, required: true, trim: true, maxlength: 1500 },
+  eligibilityCriteria: { type: String, trim: true, maxlength: 800, default: '' },
+  timeline: { type: String, trim: true, maxlength: 120, default: '' },
+  teamMembers: { type: String, trim: true, maxlength: 300, default: '' },
+  assignedFacultyId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   amountNeeded: { type: Number, required: true, min: 1, max: 1000000 },
   committedAmount: { type: Number, default: 0, min: 0 },
   status: { type: String, enum: ['pending', 'verified', 'closed'], default: 'pending', index: true },
   verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   verificationNote: { type: String, trim: true, maxlength: 500 },
   verifiedAt: { type: Date },
+  conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', default: null },
+  feedbackSignals: [{ type: String, trim: true, maxlength: 40 }],
+  feedbackNote: { type: String, trim: true, maxlength: 400 },
+  feedbackSubmittedAt: { type: Date },
 }, { timestamps: true });
 
 AidRequestSchema.index({ status: 1, department: 1, createdAt: -1 });
@@ -289,8 +297,10 @@ SkillEndorsementSchema.index({ studentId: 1, createdAt: -1 });
 
 const AlumniAvailabilitySchema = new mongoose.Schema({
   alumniId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+  mentorRole: { type: String, enum: ['faculty', 'alumni'], default: 'alumni' },
   isOpen: { type: Boolean, default: false },
   weeklyLimit: { type: Number, min: 1, max: 20, default: 3 },
+  dailyLimit: { type: Number, min: 1, max: 10, default: 2 },
   topics: [{ type: String, trim: true, maxlength: 50 }],
 }, { timestamps: true });
 
@@ -299,9 +309,13 @@ const MentorshipRequestSchema = new mongoose.Schema({
   studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   topic: { type: String, required: true, trim: true, maxlength: 120 },
   message: { type: String, trim: true, maxlength: 500 },
+  projectDetails: { type: String, trim: true, maxlength: 400, default: '' },
   weekStart: { type: Date, required: true },
   conversationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true },
   status: { type: String, enum: ['requested', 'completed', 'declined'], default: 'requested' },
+  feedbackSignals: [{ type: String, trim: true, maxlength: 40 }],
+  feedbackNote: { type: String, trim: true, maxlength: 400 },
+  feedbackSubmittedAt: { type: Date },
 }, { timestamps: true });
 
 MentorshipRequestSchema.index({ alumniId: 1, studentId: 1, weekStart: 1 }, { unique: true });
@@ -325,7 +339,7 @@ const EndorsementRequestSchema = new mongoose.Schema({
   postId: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', default: null },
   category: {
     type: String,
-    enum: ['event', 'competition', 'research', 'certification', 'other'],
+    enum: ['project', 'event', 'competition', 'research', 'certification', 'other'],
     default: 'event',
   },
   title: { type: String, required: true, trim: true, maxlength: 140 },

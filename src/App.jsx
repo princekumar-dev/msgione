@@ -85,17 +85,43 @@ export default function App() {
   const [authLoading, , finishAuthLoading] = useMinimumLoaderTime(true);
 
   useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const lenis = reducedMotion
+      ? null
+      : new Lenis({
+          autoRaf: true,
+          anchors: true,
+          lerp: 0.16,
+          wheelMultiplier: 1.35,
+          touchMultiplier: 1.4,
+          smoothWheel: true,
+        });
 
-    const lenis = new Lenis({
-      autoRaf: true,
-      anchors: true,
-      lerp: 0.16,
-      wheelMultiplier: 1.35,
-      touchMultiplier: 1.4,
-      smoothWheel: true,
+    const syncModalScrollLock = () => {
+      const hasModal = Boolean(document.querySelector('[aria-modal="true"], [role="dialog"]'));
+      document.documentElement.classList.toggle('msgi-modal-open', hasModal);
+      document.body.classList.toggle('msgi-modal-open', hasModal);
+      if (lenis) {
+        if (hasModal) lenis.stop();
+        else lenis.start();
+      }
+    };
+
+    syncModalScrollLock();
+    const observer = new MutationObserver(syncModalScrollLock);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-modal', 'role'],
     });
-    return () => lenis.destroy();
+
+    return () => {
+      observer.disconnect();
+      document.documentElement.classList.remove('msgi-modal-open');
+      document.body.classList.remove('msgi-modal-open');
+      lenis?.destroy();
+    };
   }, []);
 
   useEffect(() => {

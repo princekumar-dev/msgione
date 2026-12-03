@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   ChevronLeft,
@@ -31,12 +32,43 @@ export function MsgiSelect({
   menuAlign = 'left',
 }) {
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState(null);
   const containerRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const updateMenuPosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(256, openUpward ? spaceAbove : spaceBelow));
+    const maxW = Math.min(window.innerWidth - 24, 320);
+    const minW = Math.min(rect.width, maxW);
+    let left = menuAlign === 'right' ? rect.right - minW : rect.left;
+    left = Math.max(12, Math.min(left, window.innerWidth - minW - 12));
+
+    setMenuPos({
+      openUpward,
+      maxHeight,
+      minWidth: minW,
+      maxWidth: maxW,
+      left,
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 6 }
+        : { top: rect.bottom + 6 }),
+    });
+  }, [menuAlign]);
 
   useEffect(() => {
     if (!open) return;
+    updateMenuPosition();
     const handleOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target) &&
+        (!menuRef.current || !menuRef.current.contains(e.target))
+      ) {
         setOpen(false);
       }
     };
@@ -45,11 +77,15 @@ export function MsgiSelect({
     };
     document.addEventListener('mousedown', handleOutside);
     window.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', updateMenuPosition);
+    window.addEventListener('scroll', updateMenuPosition, true);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', updateMenuPosition);
+      window.removeEventListener('scroll', updateMenuPosition, true);
     };
-  }, [open]);
+  }, [open, updateMenuPosition]);
 
   const normalized = options.map((opt) =>
     typeof opt === 'string' ? { value: opt, label: opt } : opt
@@ -89,14 +125,25 @@ export function MsgiSelect({
         />
       </button>
 
-      {open && (
+      {open && menuPos && createPortal(
         <div
+          ref={menuRef}
           data-lenis-prevent
-          className={`absolute ${
-            menuAlign === 'right' ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'
-          } mt-1.5 z-50 min-w-full w-max max-w-[min(88vw,320px)] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-[#DCE6E3] dark:border-slate-700 shadow-[0_14px_38px_rgba(38,54,58,0.14)] overflow-hidden animate-slideUp`}
+          style={{
+            position: 'fixed',
+            left: `${menuPos.left}px`,
+            minWidth: `${menuPos.minWidth}px`,
+            maxWidth: `${menuPos.maxWidth}px`,
+            ...(menuPos.openUpward
+              ? { bottom: `${menuPos.bottom}px` }
+              : { top: `${menuPos.top}px` }),
+          }}
+          className="z-[200] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-[#DCE6E3] dark:border-slate-700 shadow-[0_14px_38px_rgba(38,54,58,0.18)] overflow-hidden animate-slideUp"
         >
-          <div className="max-h-64 overflow-y-auto no-scrollbar p-1.5 space-y-0.5">
+          <div
+            style={{ maxHeight: `${menuPos.maxHeight}px` }}
+            className="overflow-y-auto no-scrollbar p-1.5 space-y-0.5"
+          >
             {normalized.map((opt) => {
               const isActive = String(opt.value) === String(value);
               return (
@@ -132,7 +179,8 @@ export function MsgiSelect({
               );
             })}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

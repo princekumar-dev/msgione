@@ -20,7 +20,7 @@ function renderHighlightedText(text, query) {
       i % 2 === 1 ? (
         <mark
           key={i}
-          className="rounded-[5px] px-1 py-0.5 font-semibold bg-gradient-to-r from-[#66C7C0]/35 via-[#D9F2EF] to-[#F1A78C]/40 dark:from-[#66C7C0]/35 dark:via-[#387E89]/45 dark:to-[#F1A78C]/35 text-[#17282C] dark:text-white ring-1 ring-[#66C7C0]/35 dark:ring-[#F1A78C]/35"
+          className="rounded-[5px] px-1 py-0.5 font-semibold bg-transparent bg-gradient-to-r from-[#66C7C0]/35 to-[#F1A78C]/40 dark:from-[#66C7C0]/40 dark:to-[#F1A78C]/40 text-[#17282C] dark:text-white ring-1 ring-[#66C7C0]/40 dark:ring-[#F1A78C]/35"
         >
           {part}
         </mark>
