@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
+import sharp from 'sharp';
 import { User } from '../models.js';
 
 const MEDIA_URL_BUCKET_SECONDS = 24 * 60 * 60;
@@ -197,4 +198,25 @@ export function sanitizeAuthorAvatar(doc) {
     }));
   }
   return next;
+}
+
+export async function compressImageDataUrl(dataUrl, { width = 1440, height = 1920, quality = 80 } = {}) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return dataUrl;
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) return dataUrl;
+  const mime = match[1];
+  if (mime === 'image/gif' || mime === 'image/svg+xml') return dataUrl;
+  try {
+    const input = Buffer.from(match[2], 'base64');
+    if (!input.length || input.length > 20 * 1024 * 1024) return dataUrl;
+    const out = await sharp(input, { limitInputPixels: 40000000 })
+      .rotate()
+      .resize({ width, height, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality, effort: 2 })
+      .toBuffer();
+    if (mime === 'image/webp' && out.length >= input.length) return dataUrl;
+    return `data:image/webp;base64,${out.toString('base64')}`;
+  } catch {
+    return dataUrl;
+  }
 }

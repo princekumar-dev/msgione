@@ -29,6 +29,7 @@ import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js'
 import { getRoleLabel, getRoleColor, getToken } from '../utils/auth.js';
 import { ChatListSkeleton } from '../components/MsgiLoader.jsx';
 import { ensureUserE2eeKeyPair, encryptText, decryptText, encryptMediaList, decryptMediaList } from '../utils/e2ee.js';
+import MsgiSlidingTabs from '../components/MsgiSlidingTabs.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 
 const EMOJIS = ['👍', '❤️', '🎉', '🙌', '💡', '😂', '🔥', '🎓', '👏', '🚀', '🌟', '✨'];
@@ -1115,26 +1116,19 @@ export default function Messages({ user }) {
             </div>
 
             {/* Role Filter Pills */}
-            <div className="flex items-center gap-1 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 p-1">
-              {[
+            <MsgiSlidingTabs
+              activeKey={roleFilter}
+              onChange={setRoleFilter}
+              containerClassName="grid grid-cols-4 items-center gap-1 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 p-1"
+              buttonClassName="py-1 text-[11px] font-semibold"
+              inactiveTextClassName="text-slate-500 hover:text-[#387E89] dark:hover:text-white"
+              tabs={[
                 { id: 'all', label: 'All' },
                 { id: 'student', label: 'Students' },
                 { id: 'faculty', label: 'Faculty' },
                 { id: 'alumni', label: 'Alumni' },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setRoleFilter(t.id)}
-                  className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition-all ${roleFilter === t.id
-                    ? 'bg-[#387E89] text-white shadow-sm'
-                    : 'text-slate-500 hover:text-[#387E89] dark:hover:text-white'
-                    }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+              ].map((t) => ({ id: t.id, content: t.label }))}
+            />
           </div>
 
           {/* New Chat / Group Channel Picker */}

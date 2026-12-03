@@ -8,6 +8,7 @@ import { MsgiSelect } from './MsgiSelect.jsx';
 import { useToast } from './ToastContext.jsx';
 import StaffOpportunityModal from './StaffOpportunityModal.jsx';
 import MsgiSwipeButton from './MsgiSwipeButton.jsx';
+import MsgiSlidingTabs, { SmoothHeightContainer, useTabSlideDirection } from './MsgiSlidingTabs.jsx';
 import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 
 const fieldClass = 'w-full rounded-xl border border-[#E5EAE7] bg-[#F7F8F5] px-3 py-2.5 text-sm text-[#26363A] placeholder:text-slate-400 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800';
@@ -65,6 +66,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
   const [saving, setSaving] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState('funding'); // 'funding' | 'mentorship' | 'projects'
+  const modalTabSlideClass = useTabSlideDirection(modalTab, ['funding', 'mentorship', 'projects']);
   const [aidModalOpen, setAidModalOpen] = useState(false);
   const [aidStep, setAidStep] = useState(1);
   const [endorseModalOpen, setEndorseModalOpen] = useState(false);
@@ -2475,65 +2477,81 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
               </div>
 
               {/* Modal Tabs */}
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 px-3 sm:px-6 py-2.5 bg-white/80 dark:bg-slate-900/90 border-b border-[#E5EAE7] dark:border-slate-800 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setModalTab('funding')}
-                  className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all ${
-                    modalTab === 'funding'
-                      ? 'bg-[#387E89] text-white shadow-sm'
-                      : 'bg-[#F7F8F5] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Coins className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span className="sm:hidden">Funding</span>
-                  <span className="hidden sm:inline">Funding &amp; Fees</span>
-                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
-                    modalTab === 'funding' ? 'bg-white/20 text-white' : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
-                  }`}>
-                    {fundingCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('mentorship')}
-                  className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all ${
-                    modalTab === 'mentorship'
-                      ? 'bg-[#387E89] text-white shadow-sm'
-                      : 'bg-[#F7F8F5] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Handshake className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span className="sm:hidden">Mentors</span>
-                  <span className="hidden sm:inline">Mentorship</span>
-                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
-                    modalTab === 'mentorship' ? 'bg-white/20 text-white' : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
-                  }`}>
-                    {mentorshipCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('projects')}
-                  className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all ${
-                    modalTab === 'projects'
-                      ? 'bg-[#387E89] text-white shadow-sm'
-                      : 'bg-[#F7F8F5] dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E5EAE7] dark:border-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Award className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span>Projects</span>
-                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
-                    modalTab === 'projects' ? 'bg-white/20 text-white' : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
-                  }`}>
-                    {projectsMentorshipCount}
-                  </span>
-                </button>
+              <div className="px-3 sm:px-6 py-2.5 bg-white/80 dark:bg-slate-900/90 border-b border-[#E5EAE7] dark:border-slate-800 flex-shrink-0">
+                <MsgiSlidingTabs
+                  activeKey={modalTab}
+                  onChange={setModalTab}
+                  containerClassName="grid grid-cols-3 gap-1.5 sm:gap-2 rounded-xl bg-[#F7F8F5] dark:bg-slate-800/80 p-1 border border-[#E5EAE7] dark:border-slate-700"
+                  buttonClassName="py-2 px-1.5 sm:px-3 text-[11px] sm:text-xs font-bold"
+                  inactiveTextClassName="text-slate-600 dark:text-slate-300 hover:text-[#387E89]"
+                  tabs={[
+                    {
+                      id: 'funding',
+                      content: (
+                        <>
+                          <Coins className="h-3.5 w-3.5 flex-shrink-0" />
+                          <span className="sm:hidden">Funding</span>
+                          <span className="hidden sm:inline">Funding &amp; Fees</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                              modalTab === 'funding'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
+                            }`}
+                          >
+                            {fundingCount}
+                          </span>
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'mentorship',
+                      content: (
+                        <>
+                          <Handshake className="h-3.5 w-3.5 flex-shrink-0" />
+                          <span className="sm:hidden">Mentors</span>
+                          <span className="hidden sm:inline">Mentorship</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                              modalTab === 'mentorship'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
+                            }`}
+                          >
+                            {mentorshipCount}
+                          </span>
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'projects',
+                      content: (
+                        <>
+                          <Award className="h-3.5 w-3.5 flex-shrink-0" />
+                          <span>Projects</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                              modalTab === 'projects'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white text-[#2D6D76] dark:bg-slate-900 dark:text-[#8DD7CF]'
+                            }`}
+                          >
+                            {projectsMentorshipCount}
+                          </span>
+                        </>
+                      ),
+                    },
+                  ]}
+                />
               </div>
 
               {/* Scrollable Modal Body */}
-              <div data-lenis-prevent className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-                {workspaceBody}
+              <div data-lenis-prevent className="flex-1 overflow-y-auto overscroll-contain">
+                <SmoothHeightContainer>
+                  <div key={modalTab} className={`p-4 sm:p-6 ${modalTabSlideClass}`}>
+                    {workspaceBody}
+                  </div>
+                </SmoothHeightContainer>
               </div>
             </div>
           </div>,

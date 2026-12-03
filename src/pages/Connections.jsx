@@ -19,6 +19,7 @@ import GlassPanel from '../components/GlassPanel.jsx';
 import WorldNetworkMap from '../components/WorldNetworkMap.jsx';
 import { DirectorySkeleton } from '../components/MsgiLoader.jsx';
 import { MsgiSelect, DEPARTMENT_OPTIONS } from '../components/MsgiSelect.jsx';
+import MsgiSlidingTabs, { useTabSlideDirection } from '../components/MsgiSlidingTabs.jsx';
 import { useToast } from '../components/ToastContext.jsx';
 import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 
@@ -71,6 +72,7 @@ export default function Connections({ user }) {
   const [sentRequests, setSentRequests] = useState({});
   const [endorsingSkill, setEndorsingSkill] = useState('');
   const [tab, setTab] = useState('discover');
+  const tabSlideClass = useTabSlideDirection(tab, ['discover', 'requests', 'network']);
   const [loading, setLoading] = useState(() => !initialCache);
   const [loadError, setLoadError] = useState(false);
 
@@ -342,41 +344,41 @@ export default function Connections({ user }) {
 
       {/* Tabs + Search + Role Filters */}
       <GlassPanel padding="p-3.5 sm:p-5" className="bg-gradient-to-br from-[#F1F8F6] via-white to-[#F4F7FB] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 mb-3">
-          <div className="grid grid-cols-3 sm:flex sm:w-fit items-center gap-1 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 p-1 border border-[#E5EAE7] dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => setTab('discover')}
-              className={`inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all ${tab === 'discover'
-                ? 'bg-[#387E89] text-white shadow-sm'
-                : 'text-[#26363A]/70 dark:text-slate-300 hover:text-[#387E89]'
-                }`}
-            >
-              <Users className="h-3.5 w-3.5" /> Discover ({filteredResults.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('requests')}
-              className={`inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all ${tab === 'requests'
-                ? 'bg-[#387E89] text-white shadow-sm'
-                : 'text-[#26363A]/70 dark:text-slate-300 hover:text-[#387E89]'
-                }`}
-            >
-              <Bell className="h-3.5 w-3.5" /> Requests ({pending.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('network')}
-              className={`inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all ${tab === 'network'
-                ? 'bg-[#387E89] text-white shadow-sm'
-                : 'text-[#26363A]/70 dark:text-slate-300 hover:text-[#387E89]'
-                }`}
-            >
-              <Check className="h-3.5 w-3.5" /> Network ({connectedPeople.length})
-            </button>
-          </div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
+          <MsgiSlidingTabs
+            activeKey={tab}
+            onChange={setTab}
+            containerClassName="grid grid-cols-3 sm:flex sm:w-fit items-center gap-1 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 p-1 border border-[#E5EAE7] dark:border-slate-700"
+            buttonClassName="px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold"
+            tabs={[
+              {
+                id: 'discover',
+                content: (
+                  <>
+                    <Users className="h-3.5 w-3.5" /> Discover ({filteredResults.length})
+                  </>
+                ),
+              },
+              {
+                id: 'requests',
+                content: (
+                  <>
+                    <Bell className="h-3.5 w-3.5" /> Requests ({pending.length})
+                  </>
+                ),
+              },
+              {
+                id: 'network',
+                content: (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Network ({connectedPeople.length})
+                  </>
+                ),
+              },
+            ]}
+          />
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="grid grid-cols-4 gap-2 sm:flex sm:items-center sm:gap-2.5 overflow-x-auto no-scrollbar">
             {[
               { id: 'all', label: 'All Roles' },
               { id: 'student', label: 'Students' },
@@ -387,7 +389,7 @@ export default function Connections({ user }) {
                 key={r.id}
                 type="button"
                 onClick={() => handleRoleChange(r.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors ${roleFilter === r.id
+                className={`px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-bold text-center whitespace-nowrap border transition-colors ${roleFilter === r.id
                   ? 'bg-[#387E89] text-white border-[#387E89] shadow-sm'
                   : 'bg-[#F7F8F5] dark:bg-slate-800 text-[#26363A] dark:text-slate-300 border-[#E5EAE7] dark:border-slate-700 hover:border-[#387E89]/50'
                   }`}
@@ -445,11 +447,10 @@ export default function Connections({ user }) {
               onClick={() => setShowFilters((prev) => !prev)}
               aria-expanded={showFilters}
               aria-label="Toggle filters"
-              className={`sm:hidden h-10 px-3 flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border text-xs font-bold transition-colors ${
-                showFilters || activeFilterCount > 0
+              className={`sm:hidden h-10 px-3 flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border text-xs font-bold transition-colors ${showFilters || activeFilterCount > 0
                   ? 'bg-[#EAF3F2] border-[#387E89]/40 text-[#2F6A73] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]'
                   : 'bg-[#F7F8F5] border-[#DCE4E0] text-[#26363A] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
-              }`}
+                }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               {activeFilterCount > 0 && (
@@ -537,6 +538,7 @@ export default function Connections({ user }) {
       </GlassPanel>
 
       {/* Tab Content */}
+      <div key={tab} className={tabSlideClass}>
       {tab === 'discover' && (
         loading ? (
           <DirectorySkeleton count={6} />
@@ -841,6 +843,7 @@ export default function Connections({ user }) {
           </div>
         )
       )}
+      </div>
     </div>
   );
 }

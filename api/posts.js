@@ -3,6 +3,7 @@ import { LRUCache } from 'lru-cache';
 import { Post, User, Notification, Connection, EventRSVP, OpportunityApplication, MediaAsset } from '../models.js';
 import {
   attachPostUserMedia,
+  compressImageDataUrl,
   fetchUserMediaProfiles,
   sanitizeAuthorAvatar,
   sanitizePostMedia,
@@ -292,13 +293,16 @@ async function createPost(req, res) {
 
     const rawMedia = Array.isArray(media) ? media : [];
     const mediaAssetsToStore = [];
-    const sanitizedForPostDoc = rawMedia.map((item, idx) => {
-      if (item && typeof item.url === 'string' && item.url.startsWith('data:image/')) {
-        mediaAssetsToStore.push({ mediaIndex: idx, dataUrl: item.url });
-        return { ...item, url: 'data:image/' };
-      }
-      return item;
-    });
+    const sanitizedForPostDoc = await Promise.all(
+      rawMedia.map(async (item, idx) => {
+        if (item && typeof item.url === 'string' && item.url.startsWith('data:image/')) {
+          const compact = await compressImageDataUrl(item.url, { width: 1440, height: 1920, quality: 80 });
+          mediaAssetsToStore.push({ mediaIndex: idx, dataUrl: compact });
+          return { ...item, url: 'data:image/' };
+        }
+        return item;
+      })
+    );
 
     const post = await Post.create({
       authorId: req.user.id,

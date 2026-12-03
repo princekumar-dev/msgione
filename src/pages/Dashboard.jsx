@@ -25,6 +25,7 @@ import PostCard from '../components/PostCard.jsx';
 import CreateComposerModal from '../components/CreateComposerModal.jsx';
 import StoryViewerModal from '../components/StoryViewerModal.jsx';
 import { MsgiLoader, FeedSkeleton, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
+import MsgiSlidingTabs, { useTabSlideDirection } from '../components/MsgiSlidingTabs.jsx';
 import { getRoleLabel, getRoleColor, getRoleTheme } from '../utils/auth.js';
 
 const FEED_TABS = [
@@ -66,6 +67,7 @@ export default function Dashboard({ user }) {
     setComposerConfig({ mode, category, content });
     setComposerOpen(true);
   };
+  const feedSlideClass = useTabSlideDirection(activeTab, FEED_TABS.map((t) => t.id));
 
   const loadFeed = useCallback(async (tab, forceRefresh = false) => {
     const cached = feedCacheRef.current.get(tab);
@@ -580,25 +582,20 @@ export default function Dashboard({ user }) {
           </GlassPanel>
 
           {/* Campus Wall Filter Bar */}
-          <div className="rounded-2xl border border-[#E5EAE7] bg-white/85 dark:border-slate-800 dark:bg-slate-900/80 p-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:dark:bg-transparent sm:p-0">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap">
-              {FEED_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeTab === tab.id
-                    ? 'royal-gradient text-white shadow-sm'
-                    : 'bg-[#F7F8F5] sm:bg-white/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:border-slate-400 hover:text-slate-900'
-                    }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+          <div className="rounded-2xl border border-[#E5EAE7] bg-white/85 dark:border-slate-800 dark:bg-slate-900/80 p-1.5 shadow-sm">
+            <MsgiSlidingTabs
+              activeKey={activeTab}
+              onChange={setActiveTab}
+              containerClassName="flex items-center gap-1 overflow-x-auto no-scrollbar p-0.5"
+              buttonClassName="px-3.5 py-1.5 text-xs font-bold flex-shrink-0"
+              inactiveTextClassName="text-slate-600 dark:text-slate-300 hover:text-[#387E89] dark:hover:text-white"
+              pillClassName="royal-gradient shadow-sm"
+              tabs={FEED_TABS.map((tab) => ({ id: tab.id, content: tab.label }))}
+            />
           </div>
 
           {/* Updates Stream */}
+          <div key={activeTab} className={`space-y-4 ${feedSlideClass}`}>
           {topicFilter && (
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#CFE2DE] bg-[#F1F8F6] px-3.5 py-2 text-xs">
               <span className="font-semibold text-[#26363A]">
@@ -648,6 +645,7 @@ export default function Dashboard({ user }) {
               </div>
             );
           })()}
+          </div>
         </main>
 
         {/* Right Campus Rail (Desktop) */}

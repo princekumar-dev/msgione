@@ -12,6 +12,40 @@ const mediaCache = new LRUCache({
 });
 const pendingMedia = new Map();
 
+export async function warmMediaAssetCache(limit = 30) {
+  const assets = await MediaAsset.find({})
+    .sort({ updatedAt: -1 })
+    .limit(limit)
+    .select('kind recordId mediaIndex dataUrl')
+    .lean();
+
+  for (const asset of assets) {
+    const cacheKey = `${asset.kind}:${asset.recordId}:${asset.mediaIndex}:1440`;
+    if (mediaCache.has(cacheKey)) continue;
+    const source = typeof asset.dataUrl === 'string'
+      ? asset.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/)
+      : null;
+    if (!source) continue;
+    const buf = Buffer.from(source[2], 'base64');
+    if (!buf.length || buf.length > 20 * 1024 * 1024) continue;
+    let buffer = buf;
+    let contentType = source[1];
+    if (contentType !== 'image/webp' && contentType !== 'image/gif' && contentType !== 'image/svg+xml') {
+      buffer = await sharp(buf, { limitInputPixels: 40000000 })
+        .rotate()
+        .resize({ width: 1440, height: 1920, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 78, effort: 2 })
+        .toBuffer();
+      contentType = 'image/webp';
+    }
+    mediaCache.set(cacheKey, {
+      buffer,
+      contentType,
+      etag: `"${createHash('sha256').update(buffer).digest('hex')}"`,
+    });
+  }
+}
+
 export default async function mediaHandler(req, res) {
   if (req.method !== 'GET') return res.status(405).end();
   const match = req.path.match(/^\/(post|story)\/([a-f\d]{24})\/(\d+)$/i);

@@ -1,6 +1,12 @@
 import { LRUCache } from 'lru-cache';
 import { Story, User, Conversation, Message, Notification, MediaAsset } from '../models.js';
-import { fetchUserMediaProfiles, sanitizeAuthorAvatar, sanitizeStoryMedia, toAvatarUrl } from './mediaHelper.js';
+import {
+  compressImageDataUrl,
+  fetchUserMediaProfiles,
+  sanitizeAuthorAvatar,
+  sanitizeStoryMedia,
+  toAvatarUrl,
+} from './mediaHelper.js';
 
 const storiesCache = new LRUCache({ max: 10, ttl: 1000 * 15 });
 
@@ -96,11 +102,12 @@ async function createStory(req, res) {
     });
 
     if (isDataImage) {
+      const compactStoryMedia = await compressImageDataUrl(mediaUrl, { width: 1440, height: 1920, quality: 80 });
       await MediaAsset.create({
         kind: 'story',
         recordId: story._id,
         mediaIndex: 0,
-        dataUrl: mediaUrl,
+        dataUrl: compactStoryMedia,
       });
     }
 

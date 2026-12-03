@@ -139,7 +139,7 @@ app.get('/', (req, res) => {
 
 // API routes
 import authHandler from './api/auth.js';
-import usersHandler from './api/users.js';
+import usersHandler, { warmUserMediaCache } from './api/users.js';
 import postsHandler from './api/posts.js';
 import connectionsHandler from './api/connections.js';
 import messagesHandler from './api/messages.js';
@@ -147,7 +147,7 @@ import notificationsHandler from './api/notifications.js';
 import birthdayHandler from './api/birthday.js';
 import storiesHandler from './api/stories.js';
 import campusHandler from './api/campus.js';
-import mediaHandler from './api/media.js';
+import mediaHandler, { warmMediaAssetCache } from './api/media.js';
 
 app.get('/api/debug', (req, res) => {
   res.json({ message: 'msgione Server is running!', timestamp: new Date().toISOString(), version: '1.0.0' });
@@ -178,6 +178,7 @@ app.use(express.static(publicDir));
 connectToDatabase()
   .then(() => {
     console.log('📊 MongoDB connected successfully');
+    Promise.allSettled([warmUserMediaCache(40), warmMediaAssetCache(40)]).catch(() => {});
     const cleanupDemoBatches = async () => {
       try {
         const cleaned = await cleanupExpiredDemoBatches();

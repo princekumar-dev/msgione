@@ -6,6 +6,7 @@ import { User, UserMedia, Connection, Birthday, Post, Story, SkillEndorsement } 
 import { getAlumniBadgeSummaries } from './campus.js';
 import {
   attachPostUserMedia,
+  compressImageDataUrl,
   fetchUserMediaProfiles,
   sanitizeAuthorAvatar,
   sanitizePostMedia,
@@ -22,6 +23,32 @@ const mediaCache = new LRUCache({
   ttl: 1000 * 60 * 15,
 });
 const searchCache = new LRUCache({ max: 400, ttl: 1000 * 45 });
+
+export async function warmUserMediaCache(limit = 40) {
+  const docs = await UserMedia.find({})
+    .sort({ updatedAt: -1 })
+    .limit(limit)
+    .select('userId field dataUrl updatedAt')
+    .lean();
+
+  for (const doc of docs) {
+    const defaultWidth = doc.field === 'profilePhoto' ? 512 : 1800;
+    const fallbackKey = `${doc.field}:${doc.userId}:latest:${defaultWidth}`;
+    if (mediaCache.has(fallbackKey)) continue;
+    const match = typeof doc.dataUrl === 'string'
+      ? doc.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/)
+      : null;
+    if (!match) continue;
+    const buf = Buffer.from(match[2], 'base64');
+    if (!buf.length || buf.length > 20 * 1024 * 1024) continue;
+    const etag = `"${createHash('sha256').update(buf).digest('hex')}"`;
+    const entry = { mime: match[1], buf, etag };
+    mediaCache.set(fallbackKey, entry);
+    if (doc.updatedAt) {
+      mediaCache.set(`${doc.field}:${doc.userId}:${new Date(doc.updatedAt).getTime()}:${defaultWidth}`, entry);
+    }
+  }
+}
 
 export default async function usersHandler(req, res) {
   if (req.method === 'GET' && req.path.match(/\/avatar\/([^\/]+)$/)) return serveUserMedia(req, res, 'profilePhoto');
@@ -71,7 +98,9 @@ async function serveUserMedia(req, res, field) {
 
       let buf = original;
       let contentType = mime;
-      if (mime !== 'image/gif' && mime !== 'image/svg+xml') {
+      if (mime === 'image/webp' && targetWidth === defaultDim.width && original.length < 60 * 1024) {
+        // Already pre-compressed WebP at target size — skip redundant sharp encode
+      } else if (mime !== 'image/gif' && mime !== 'image/svg+xml') {
         const dimensions = field === 'profilePhoto'
           ? { width: targetWidth, height: targetWidth }
           : { width: targetWidth, height: Math.round(targetWidth * 0.67) };
@@ -328,10 +357,11 @@ async function updateProfile(req, res) {
     const mediaTasks = [];
     if (typeof set.profilePhoto === 'string') {
       if (set.profilePhoto.startsWith('data:image/')) {
+        const compactAvatar = await compressImageDataUrl(set.profilePhoto, { width: 512, height: 512, quality: 82 });
         mediaTasks.push(
           UserMedia.findOneAndUpdate(
             { userId: req.user.id, field: 'profilePhoto' },
-            { $set: { dataUrl: set.profilePhoto } },
+            { $set: { dataUrl: compactAvatar } },
             { upsert: true }
           )
         );
@@ -342,10 +372,11 @@ async function updateProfile(req, res) {
     }
     if (typeof set.coverPhoto === 'string') {
       if (set.coverPhoto.startsWith('data:image/')) {
+        const compactCover = await compressImageDataUrl(set.coverPhoto, { width: 1800, height: 1200, quality: 82 });
         mediaTasks.push(
           UserMedia.findOneAndUpdate(
             { userId: req.user.id, field: 'coverPhoto' },
-            { $set: { dataUrl: set.coverPhoto } },
+            { $set: { dataUrl: compactCover } },
             { upsert: true }
           )
         );
