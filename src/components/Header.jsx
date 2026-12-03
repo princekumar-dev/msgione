@@ -5,7 +5,7 @@ import BrandIdentity from './BrandIdentity.jsx';
 import AccountSettingsPopover from './AccountSettingsPopover.jsx';
 import NotificationsPopover from './NotificationsPopover.jsx';
 import apiClient from '../utils/apiClient.js';
-import { getAuthOrNull, getDashboardPath, getRoleLabel } from '../utils/auth.js';
+import { getAuthOrNull, getDashboardPath, getRoleLabel, isBirthdayToday } from '../utils/auth.js';
 
 export default function Header({ user, onLogout }) {
   const location = useLocation();
@@ -115,6 +115,7 @@ export default function Header({ user, onLogout }) {
   };
 
   const currentUser = auth || user;
+  const isBirthdayTheme = isBirthdayToday(currentUser) || location.pathname === '/birthday';
   const role = currentUser?.role || 'student';
   const roleLabel = getRoleLabel(role);
   const initials = (currentUser?.name || currentUser?.email || 'U').split(' ').map(n => n[0]).join('').toUpperCase() || 'U';
@@ -179,25 +180,39 @@ export default function Header({ user, onLogout }) {
     `relative z-10 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors duration-200 ${
       active
         ? 'text-white'
-        : 'text-[#26363A] dark:text-slate-300 hover:text-[#387E89] dark:hover:text-white'
+        : isBirthdayTheme
+          ? 'text-[#5E233C] dark:text-slate-300 hover:text-[#D95B8A] dark:hover:text-white'
+          : 'text-[#26363A] dark:text-slate-300 hover:text-[#387E89] dark:hover:text-white'
     }`;
 
   return (
-    <div className="sticky top-0 z-50 pt-1.5 sm:pt-3 pb-1 px-2 sm:px-3 md:px-4 lg:px-6 xl:px-8 bg-[#F7F8F5]/90 dark:bg-slate-950/90 backdrop-blur-md">
+    <div className={`sticky top-0 z-50 pt-1.5 sm:pt-3 pb-1 px-2 sm:px-3 md:px-4 lg:px-6 xl:px-8 backdrop-blur-md transition-colors ${
+      isBirthdayTheme
+        ? 'bg-[#FFF7FA]/90 dark:bg-slate-950/90'
+        : 'bg-[#F7F8F5]/90 dark:bg-slate-950/90'
+    }`}>
       <header
         ref={headerRef}
-        className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-5 lg:px-6 h-14 sm:h-16 rounded-2xl border border-[#E5EAE7] dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm whitespace-nowrap"
+        className={`max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-5 lg:px-6 h-14 sm:h-16 rounded-2xl border shadow-sm whitespace-nowrap transition-colors ${
+          isBirthdayTheme
+            ? 'border-[#F4C7D8] dark:border-rose-800/60 bg-gradient-to-r from-[#FFFDFD] via-[#FFF6FA] to-[#FCEBF2] dark:from-rose-950/40 dark:via-slate-900 dark:to-pink-950/30 shadow-[0_6px_22px_rgba(236,124,168,0.10)]'
+            : 'border-[#E5EAE7] dark:border-slate-800 bg-white dark:bg-slate-900'
+        }`}
       >
         <div className="flex items-center gap-4 lg:gap-6 min-w-0">
           {!isAuthPage && (
             <Link to="/dashboard" className="flex min-w-0 items-center flex-shrink-0">
-              <BrandIdentity />
+              <BrandIdentity birthdayMode={isBirthdayTheme} />
             </Link>
           )}
 
           {!isAuthPage && currentUser && (
             <nav
-              className="relative hidden lg:flex items-center gap-1 rounded-2xl bg-[#F7F8F5] dark:bg-slate-800/70 p-1 border border-[#E5EAE7] dark:border-slate-700/70"
+              className={`relative hidden lg:flex items-center gap-1 rounded-2xl p-1 border ${
+                isBirthdayTheme
+                  ? 'bg-[#FFF2F7] dark:bg-slate-800/70 border-[#F5D0DF] dark:border-rose-800/60'
+                  : 'bg-[#F7F8F5] dark:bg-slate-800/70 border-[#E5EAE7] dark:border-slate-700/70'
+              }`}
               aria-label="Primary navigation"
             >
               <span
@@ -207,7 +222,11 @@ export default function Header({ user, onLogout }) {
                   width: `${pillStyle.width}px`,
                   opacity: pillStyle.opacity,
                 }}
-                className="pointer-events-none absolute top-1 bottom-1 rounded-xl bg-[#387E89] shadow-sm transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                className={`pointer-events-none absolute top-1 bottom-1 rounded-xl shadow-sm transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isBirthdayTheme
+                    ? 'bg-gradient-to-r from-[#EC7CA8] to-[#D95B8A]'
+                    : 'bg-[#387E89]'
+                }`}
               />
               {primaryNavItems.map((item) => {
                 const Icon = item.icon;
@@ -254,7 +273,11 @@ export default function Header({ user, onLogout }) {
                   type="button"
                   onClick={handleMobileCompose}
                   aria-label="Share Update or Pulse"
-                  className="lg:hidden flex h-9 w-9 items-center justify-center rounded-xl bg-[#387E89] text-white hover:bg-[#2D6D76] transition-colors flex-shrink-0"
+                  className={`lg:hidden flex h-9 w-9 items-center justify-center rounded-xl text-white transition-all flex-shrink-0 ${
+                    isBirthdayTheme
+                      ? 'bg-gradient-to-r from-[#F472B6] via-[#EC7CA8] to-[#D95B8A] shadow-[0_4px_12px_rgba(229,105,151,0.32)]'
+                      : 'bg-[#387E89] hover:bg-[#2D6D76]'
+                  }`}
                 >
                   <Plus className="h-4 w-4" strokeWidth={2.5} />
                 </button>

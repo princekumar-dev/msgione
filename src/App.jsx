@@ -18,7 +18,7 @@ import Saved from './pages/Saved.jsx';
 import Birthday from './pages/Birthday.jsx';
 import Settings from './pages/Settings.jsx';
 import NotFound from './pages/NotFound.jsx';
-import { getToken, getUser, getDashboardPath } from './utils/auth.js';
+import { getToken, getUser, getDashboardPath, isBirthdayToday } from './utils/auth.js';
 import { MsgiLoader, useMinimumLoaderTime } from './components/MsgiLoader.jsx';
 
 function getNavIndex(pathname) {
@@ -77,6 +77,27 @@ function ProtectedRoute({ children, roles }) {
   if (!token || !user) return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to={getDashboardPath(user.role)} replace />;
   return children;
+}
+
+function AppShell({ user, onLogout, children }) {
+  const location = useLocation();
+  const isBirthdayTheme = isBirthdayToday(user) || location.pathname === '/birthday';
+
+  return (
+    <div
+      data-role={user?.role || 'student'}
+      className={`min-h-screen w-full overflow-x-hidden text-[#26363A] dark:text-slate-100 transition-colors ${
+        isBirthdayTheme
+          ? 'bg-gradient-to-b from-[#FFF6FA] via-[#FFF9FB] to-[#FCEEF4] dark:from-slate-950 dark:via-slate-950 dark:to-rose-950/20 selection:bg-[#EC7CA8] selection:text-white'
+          : 'bg-[#F7F8F5] dark:bg-slate-950 selection:bg-[#387E89] selection:text-white'
+      }`}
+    >
+      <Header user={user} onLogout={onLogout} />
+      <AnimatedMain>{children}</AnimatedMain>
+      <BottomNav user={user} />
+      <BirthdayAlertPopup user={user} />
+    </div>
+  );
 }
 
 export default function App() {
@@ -163,35 +184,27 @@ export default function App() {
   return (
     <ToastProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <div
-          data-role={user?.role || 'student'}
-          className="min-h-screen w-full overflow-x-hidden bg-[#F7F8F5] dark:bg-slate-950 text-[#26363A] dark:text-slate-100 selection:bg-[#387E89] selection:text-white"
-        >
-          <Header user={user} onLogout={() => { setIsAuth(false); setUser(null); }} />
-          <AnimatedMain>
-            <Routes>
-              <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/signup" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Dashboard user={user} /></ProtectedRoute>} />
-              <Route path="/feed" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Feed user={user} /></ProtectedRoute>} />
-              <Route path="/profile/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Profile user={user} /></ProtectedRoute>} />
-              <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
-              <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
-              <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
-              <Route path="/launchpad" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
-              <Route path="/jobs" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
-              <Route path="/saved" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Saved user={user} /></ProtectedRoute>} />
-              <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />
-              <Route path="/settings" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Settings user={user} /></ProtectedRoute>} />
-              <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Dashboard user={user} adminView /></ProtectedRoute>} />
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </AnimatedMain>
-        <BottomNav user={user} />
-        <BirthdayAlertPopup user={user} />
-      </div>
-    </BrowserRouter>
+        <AppShell user={user} onLogout={() => { setIsAuth(false); setUser(null); }}>
+          <Routes>
+            <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/signup" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/dashboard" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Dashboard user={user} /></ProtectedRoute>} />
+            <Route path="/feed" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Feed user={user} /></ProtectedRoute>} />
+            <Route path="/profile/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Profile user={user} /></ProtectedRoute>} />
+            <Route path="/connections" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Connections user={user} /></ProtectedRoute>} />
+            <Route path="/messages" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+            <Route path="/messages/:id" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Messages user={user} /></ProtectedRoute>} />
+            <Route path="/launchpad" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
+            <Route path="/jobs" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Jobs user={user} /></ProtectedRoute>} />
+            <Route path="/saved" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Saved user={user} /></ProtectedRoute>} />
+            <Route path="/birthday" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Birthday user={user} /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute roles={['student', 'faculty', 'alumni', 'admin']}><Settings user={user} /></ProtectedRoute>} />
+            <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Dashboard user={user} adminView /></ProtectedRoute>} />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AppShell>
+      </BrowserRouter>
     </ToastProvider>
   );
 }

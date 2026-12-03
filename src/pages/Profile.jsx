@@ -218,7 +218,7 @@ export default function Profile({ user }) {
                 )}
                 {birthdayToday && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-[#FFF5F8] via-[#FCEBF2] to-[#FADCE9] text-[#A83B6B] border border-[#F5C6D6] shadow-[0_2px_10px_rgba(236,124,168,0.18)]">
-                    <Cake className="h-3.5 w-3.5 text-[#E56997]" /> Birthday Today! <Sparkles className="h-3 w-3 text-[#EC7CA8]" />
+                    <Cake className="h-3.5 w-3.5 text-[#E56997]" /> Birthday Today! <Gift className="h-3 w-3 text-[#EC7CA8]" />
                   </span>
                 )}
                 {profileBadges.map((badge) => (

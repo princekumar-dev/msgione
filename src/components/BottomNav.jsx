@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Home, Users, Rocket, Send, FlaskConical, Handshake } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
+import { isBirthdayToday } from '../utils/auth.js';
 
 const studentNavItems = [
   { path: '/dashboard', label: 'Home', icon: Home },
@@ -86,10 +87,15 @@ export default function BottomNav({ user }) {
       : location.pathname === item.path || location.pathname.startsWith(item.path + '/');
 
   const activeIndex = navItems.findIndex(getIsActive);
+  const isBirthdayTheme = isBirthdayToday(user) || location.pathname === '/birthday';
 
   return (
     <nav
-      className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#E5EAE7] dark:border-slate-800 px-2 pt-1.5 pb-2 shadow-[0_-2px_16px_rgba(38,54,58,0.05)]"
+      className={`fixed bottom-0 inset-x-0 z-40 lg:hidden backdrop-blur-md border-t px-2 pt-1.5 pb-2 transition-colors ${
+        isBirthdayTheme
+          ? 'bg-gradient-to-r from-[#FFFDFD]/95 via-[#FFF6FA]/95 to-[#FCEBF2]/95 dark:from-rose-950/90 dark:via-slate-900/95 dark:to-pink-950/90 border-[#F4C7D8] dark:border-rose-800/60 shadow-[0_-4px_18px_rgba(236,124,168,0.12)]'
+          : 'bg-white/95 dark:bg-slate-900/95 border-[#E5EAE7] dark:border-slate-800 shadow-[0_-2px_16px_rgba(38,54,58,0.05)]'
+      }`}
       aria-label="Mobile navigation"
     >
       <div className="relative max-w-lg mx-auto grid grid-cols-5 items-center gap-1">
@@ -102,8 +108,8 @@ export default function BottomNav({ user }) {
           }}
           className="pointer-events-none absolute inset-y-0 left-0 w-1/5 flex flex-col items-center justify-start transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         >
-          <span className="w-7 h-0.5 rounded-full bg-[#387E89] mb-1" />
-          <span className="w-12 h-7 rounded-full bg-[#387E89]/12 dark:bg-[#66C7C0]/15" />
+          <span className={`w-7 h-0.5 rounded-full mb-1 ${isBirthdayTheme ? 'bg-[#EC7CA8]' : 'bg-[#387E89]'}`} />
+          <span className={`w-12 h-7 rounded-full ${isBirthdayTheme ? 'bg-[#EC7CA8]/15' : 'bg-[#387E89]/12 dark:bg-[#66C7C0]/15'}`} />
         </div>
 
         {navItems.map((item) => {
@@ -120,7 +126,11 @@ export default function BottomNav({ user }) {
               >
                 <span
                   className={`w-7 h-7 rounded-full p-[1.5px] transition-transform duration-200 ${
-                    isActive ? 'msgi-pulse-rim scale-105' : 'bg-slate-200 dark:bg-slate-700'
+                    isBirthdayTheme
+                      ? 'bg-gradient-to-tr from-[#EC7CA8] via-[#F472B6] to-[#F9A8D4] scale-105'
+                      : isActive
+                        ? 'msgi-pulse-rim scale-105'
+                        : 'bg-slate-200 dark:bg-slate-700'
                   }`}
                 >
                   <span className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center">
@@ -135,7 +145,11 @@ export default function BottomNav({ user }) {
                 </span>
                 <span
                   className={`text-[10px] transition-colors duration-200 ${
-                    isActive ? 'text-[#387E89] font-bold dark:text-white' : 'text-slate-500 font-semibold dark:text-slate-400'
+                    isActive
+                      ? isBirthdayTheme
+                        ? 'text-[#D95B8A] font-bold dark:text-pink-300'
+                        : 'text-[#387E89] font-bold dark:text-white'
+                      : 'text-slate-500 font-semibold dark:text-slate-400'
                   }`}
                 >
                   {item.label}
@@ -155,7 +169,9 @@ export default function BottomNav({ user }) {
               <span
                 className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors duration-200 ${
                   isActive
-                    ? 'text-[#387E89] dark:text-[#66C7C0]'
+                    ? isBirthdayTheme
+                      ? 'text-[#D95B8A] dark:text-pink-300'
+                      : 'text-[#387E89] dark:text-[#66C7C0]'
                     : 'text-[#26363A]/60 dark:text-slate-400'
                 }`}
               >
@@ -168,7 +184,11 @@ export default function BottomNav({ user }) {
               </span>
               <span
                 className={`text-[10px] transition-colors duration-200 ${
-                  isActive ? 'text-[#387E89] font-bold dark:text-white' : 'text-[#26363A]/70 font-semibold dark:text-slate-400'
+                  isActive
+                    ? isBirthdayTheme
+                      ? 'text-[#D95B8A] font-bold dark:text-pink-300'
+                      : 'text-[#387E89] font-bold dark:text-white'
+                    : 'text-[#26363A]/70 font-semibold dark:text-slate-400'
                 }`}
               >
                 {item.label}

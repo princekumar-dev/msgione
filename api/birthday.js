@@ -3,10 +3,78 @@ import { sanitizeUserMedia, toAvatarUrl } from './mediaHelper.js';
 
 export default async function birthdayHandler(req, res) {
   if (req.method === 'GET' && req.path.endsWith('/today')) return getTodayBirthdays(req, res);
+  if (req.method === 'GET' && req.path.endsWith('/calendar')) return getBirthdayCalendar(req, res);
   if (req.method === 'POST' && req.path.match(/\/acknowledge\/([^\/]+)$/)) return acknowledgeWish(req, res);
   if (req.method === 'POST' && req.path.match(/\/([^\/]+)\/wish$/)) return sendWish(req, res);
   if (req.method === 'GET' && req.path.match(/\/([^\/]+)$/)) return getBirthdayByUser(req, res);
   return res.status(404).json({ success: false, error: 'Birthday endpoint not found' });
+}
+
+async function getBirthdayCalendar(req, res) {
+  try {
+    const monthParam = Number(req.query?.month);
+    const hasMonth = Number.isInteger(monthParam) && monthParam >= 1 && monthParam <= 12;
+    const monthFilter = hasMonth ? { $expr: { $eq: [{ $month: '$dateOfBirth' }, monthParam] } } : {};
+
+    const [birthdayDocs, users] = await Promise.all([
+      Birthday.find(monthFilter)
+        .populate('userId', 'name role department batch profilePhoto')
+        .lean(),
+      User.find({ dateOfBirth: { $ne: null }, ...monthFilter })
+        .select('name role department batch profilePhoto dateOfBirth')
+        .lean(),
+    ]);
+
+    const byId = new Map();
+
+    for (const b of birthdayDocs) {
+      const dob = b.dateOfBirth ? new Date(b.dateOfBirth) : null;
+      if (!dob || Number.isNaN(dob.getTime())) continue;
+      const birthMonth = dob.getMonth() + 1;
+      const birthDay = dob.getDate();
+      const u = typeof b.userId === 'object' && b.userId !== null ? b.userId : null;
+      const uid = String(u?._id || b.userId || '');
+      if (!uid) continue;
+      byId.set(uid, {
+        _id: uid,
+        name: u?.name || b.userName || 'Campus Member',
+        role: u?.role || b.userRole || 'student',
+        department: u?.department || '',
+        batch: u?.batch || '',
+        profilePhoto: toAvatarUrl(uid, u?.profilePhoto || b.userPhoto || ''),
+        birthMonth,
+        birthDay,
+      });
+    }
+
+    for (const u of users) {
+      const dob = u.dateOfBirth ? new Date(u.dateOfBirth) : null;
+      if (!dob || Number.isNaN(dob.getTime())) continue;
+      const birthMonth = dob.getMonth() + 1;
+      const birthDay = dob.getDate();
+      if (hasMonth && birthMonth !== monthParam) continue;
+      const uid = String(u._id);
+      if (byId.has(uid)) continue;
+      byId.set(uid, {
+        _id: uid,
+        name: u.name,
+        role: u.role,
+        department: u.department || '',
+        batch: u.batch || '',
+        profilePhoto: toAvatarUrl(uid, u.profilePhoto),
+        birthMonth,
+        birthDay,
+      });
+    }
+
+    const members = Array.from(byId.values()).sort(
+      (a, b) => a.birthDay - b.birthDay || a.name.localeCompare(b.name)
+    );
+    return res.json({ success: true, members });
+  } catch (error) {
+    console.error('Birthday calendar load error:', error);
+    return res.status(500).json({ success: false, error: 'Could not load birthday calendar' });
+  }
 }
 
 async function ensureBirthdayNotifications(reqUser, enrichedBirthdays, year) {
