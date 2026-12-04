@@ -24,6 +24,10 @@ const mediaCache = new LRUCache({
 });
 const searchCache = new LRUCache({ max: 400, ttl: 1000 * 45 });
 
+export function clearUserSearchCache() {
+  searchCache.clear();
+}
+
 export async function warmUserMediaCache(limit = 40) {
   const docs = await UserMedia.find({})
     .sort({ updatedAt: -1 })

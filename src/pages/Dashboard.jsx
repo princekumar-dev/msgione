@@ -114,6 +114,11 @@ export default function Dashboard({ user }) {
 
   useEffect(() => {
     let mounted = true;
+    const uid = user?.id || user?._id || '';
+    feedCacheRef.current.clear();
+    setProfile(user);
+    setSuggestedUsers([]);
+    setSentRequests({});
     const init = async () => {
       try {
         const searchParams = new URLSearchParams({ limit: '6' });
@@ -145,7 +150,7 @@ export default function Dashboard({ user }) {
     return () => {
       mounted = false;
     };
-  }, [user?.role]);
+  }, [user?.id, user?._id, user?.role]);
 
   useEffect(() => {
     loadFeed(activeTab);

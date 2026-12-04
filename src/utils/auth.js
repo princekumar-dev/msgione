@@ -1,7 +1,23 @@
 const TOKEN_KEY = 'msgione_token';
 const USER_KEY = 'msgione_user';
 
+function clearClientSessionCaches() {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('msgione_community_swr_')) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function setAuth(token, user) {
+  clearClientSessionCaches();
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
   window.dispatchEvent(new Event('authStateChanged'));
@@ -27,6 +43,7 @@ export function getAuthOrNull() {
 }
 
 export function clearAuth() {
+  clearClientSessionCaches();
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   window.dispatchEvent(new Event('authStateChanged'));

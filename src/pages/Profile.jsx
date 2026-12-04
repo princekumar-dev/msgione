@@ -6,7 +6,7 @@ import GlassPanel from '../components/GlassPanel.jsx';
 import PostCard from '../components/PostCard.jsx';
 import { ProfileSkeleton } from '../components/MsgiLoader.jsx';
 import { useToast } from '../components/ToastContext.jsx';
-import { getRoleLabel, getRoleColor, getRoleIcon, isBirthdayToday } from '../utils/auth.js';
+import { clearAuth, getRoleLabel, getRoleColor, getRoleIcon, isBirthdayToday } from '../utils/auth.js';
 
 export default function Profile({ user }) {
   const { id } = useParams();
@@ -288,9 +288,7 @@ export default function Profile({ user }) {
                 <button
                   type="button"
                   onClick={() => {
-                    localStorage.removeItem('msgione_token');
-                    localStorage.removeItem('msgione_user');
-                    window.dispatchEvent(new Event('authStateChanged'));
+                    clearAuth();
                     navigate('/login');
                   }}
                   className="lg:hidden inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-600 transition-colors"

@@ -202,8 +202,8 @@ const MONTHS = [
 ];
 
 const CURRENT_YEAR = new Date().getFullYear();
-const DOB_YEARS = Array.from({ length: 75 }, (_, i) => {
-  const y = String(CURRENT_YEAR - 14 - i);
+const DOB_YEARS = Array.from({ length: 101 }, (_, i) => {
+  const y = String(CURRENT_YEAR - i);
   return { value: y, label: y };
 });
 
@@ -213,19 +213,36 @@ export function MsgiDobSelector({ value, onChange }) {
   const month = parts[1] && parts[1].length === 2 ? parts[1] : '';
   const day = parts[2] && parts[2].length === 2 ? parts[2] : '';
 
-  const maxDays =
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  const currentDay = now.getDate();
+  const isCurrentYear = Number(year) === currentYear;
+
+  const availableMonths = isCurrentYear ? MONTHS.slice(0, currentMonth) : MONTHS;
+  const daysInMonth =
     year && month ? new Date(Number(year), Number(month), 0).getDate() : 31;
+  const maxDays =
+    isCurrentYear && Number(month) === currentMonth
+      ? Math.min(daysInMonth, currentDay)
+      : daysInMonth;
   const days = Array.from({ length: maxDays }, (_, i) => {
     const d = String(i + 1).padStart(2, '0');
     return { value: d, label: d };
   });
 
   const emit = (nextY, nextM, nextD) => {
-    const y = nextY || '2000';
-    const m = nextM || '01';
-    const maxD = new Date(Number(y), Number(m), 0).getDate();
+    const yNum = Number(nextY || '2000');
+    const maxM = yNum === currentYear ? currentMonth : 12;
+    const mNum = Math.min(Number(nextM || '01'), maxM);
+    const m = String(mNum).padStart(2, '0');
+    const monthDays = new Date(yNum, mNum, 0).getDate();
+    const maxD =
+      yNum === currentYear && mNum === currentMonth
+        ? Math.min(monthDays, currentDay)
+        : monthDays;
     const clampedD = String(Math.min(Number(nextD || '01'), maxD)).padStart(2, '0');
-    onChange(`${y}-${m}-${clampedD}`);
+    onChange(`${String(yNum).padStart(4, '0')}-${m}-${clampedD}`);
   };
 
   return (
@@ -241,7 +258,7 @@ export function MsgiDobSelector({ value, onChange }) {
         compact
         value={month}
         onChange={(m) => emit(year, m, day)}
-        options={MONTHS}
+        options={availableMonths}
         placeholder="Month"
         icon={Calendar}
       />

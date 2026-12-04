@@ -4,6 +4,12 @@ const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/+$/, '');
 const API_BASE_PATH = new URL(API_BASE || '/', 'http://localhost').pathname.replace(/\/+$/, '');
 const inFlightGetRequests = new Map();
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('authStateChanged', () => {
+    inFlightGetRequests.clear();
+  });
+}
+
 export default {
   async get(path, options = {}) {
     return this.request(path, { ...options, method: 'GET' });

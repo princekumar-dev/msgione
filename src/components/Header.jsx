@@ -5,7 +5,7 @@ import BrandIdentity from './BrandIdentity.jsx';
 import AccountSettingsPopover from './AccountSettingsPopover.jsx';
 import NotificationsPopover from './NotificationsPopover.jsx';
 import apiClient from '../utils/apiClient.js';
-import { getAuthOrNull, getDashboardPath, getRoleLabel, isBirthdayToday } from '../utils/auth.js';
+import { getAuthOrNull, clearAuth, getDashboardPath, getRoleLabel, isBirthdayToday } from '../utils/auth.js';
 
 export default function Header({ user, onLogout }) {
   const location = useLocation();
@@ -91,9 +91,7 @@ export default function Header({ user, onLogout }) {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('msgione_token');
-    localStorage.removeItem('msgione_user');
-    window.dispatchEvent(new Event('authStateChanged'));
+    clearAuth();
     if (onLogout) onLogout();
   };
 

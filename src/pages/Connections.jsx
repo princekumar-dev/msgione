@@ -26,6 +26,13 @@ import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 const communityMemoryCache = new Map();
 const communityFilterCache = new Map();
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('authStateChanged', () => {
+    communityMemoryCache.clear();
+    communityFilterCache.clear();
+  });
+}
+
 function readCommunityCache(userId) {
   if (!userId) return null;
   if (communityMemoryCache.has(userId)) return communityMemoryCache.get(userId);
