@@ -813,59 +813,136 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                   const pct = Math.min(100, Math.round(((reqItem.committedAmount || 0) / Math.max(1, reqItem.amountNeeded)) * 100));
                   const pledgeForm = pledgeForms[reqItem._id] || { kind: 'cash', amount: reqItem.remainingAmount || reqItem.amountNeeded, message: '' };
                   const selectedAidSignals = feedbackSelections[`aid-${reqItem._id}`] || [];
-                  const statusTone =
-                    reqItem.status === 'verified'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : reqItem.status === 'closed'
-                        ? 'bg-slate-100 text-slate-600 border-slate-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200';
-                  const statusLabel =
-                    reqItem.status === 'verified'
-                      ? 'Faculty Verified · Open to Alumni'
-                      : reqItem.status === 'closed'
-                        ? 'Closed'
+                  const isClosed = reqItem.status === 'closed';
+                  const isVerified = reqItem.status === 'verified';
+                  const hasPledges = (reqItem.committedAmount || 0) > 0 || (reqItem.pledgeCount || 0) > 0;
+                  const isFullyFunded = !!reqItem.isFullyPledged || pct >= 100;
+                  const statusTone = isVerified
+                    ? 'bg-[#EAF6F4] text-[#2D6D76] border-[#BBE2DC] dark:bg-[#387E89]/20 dark:text-[#8DD7CF] dark:border-[#387E89]/40'
+                    : isClosed
+                      ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50'
+                      : 'bg-[#FFF5EE] text-[#B85B38] border-[#F6D3C3] dark:bg-[#E88B6B]/15 dark:text-[#F5B096] dark:border-[#E88B6B]/30';
+                  const statusLabel = isClosed
+                    ? 'Closed by Faculty'
+                    : isFullyFunded
+                      ? 'Fully Pledged'
+                      : isVerified
+                        ? 'Faculty Verified · Open to Alumni'
                         : 'Awaiting Faculty Verification';
 
-                  const isFeaturedAid = reqItem.status === 'verified' || (role === 'faculty' && reqItem.status === 'pending');
+                  const stepperSteps = [
+                    { key: 'submitted', label: 'Submitted', done: true, active: false },
+                    {
+                      key: 'review',
+                      label: isClosed ? 'Declined' : 'Faculty Review',
+                      done: isVerified,
+                      active: !isVerified && !isClosed,
+                      closed: isClosed,
+                    },
+                    {
+                      key: 'open',
+                      label: 'Alumni Open',
+                      done: isVerified && hasPledges,
+                      active: isVerified && !hasPledges,
+                    },
+                    {
+                      key: 'funded',
+                      label: isFullyFunded ? 'Funded' : 'Pledging',
+                      done: isFullyFunded,
+                      active: isVerified && hasPledges && !isFullyFunded,
+                    },
+                  ];
 
                   return (
-                    <article key={reqItem._id} className={`${panelClass} ${isFeaturedAid ? 'relative overflow-hidden pt-5 shadow-[0_6px_22px_rgba(38,54,58,0.05)]' : ''}`}>
-                      {isFeaturedAid && (
-                        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#F1A78C]" />
-                      )}
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                    <article
+                      key={reqItem._id}
+                      className={`${panelClass} relative overflow-hidden pt-5 shadow-[0_8px_26px_rgba(38,54,58,0.06)] border-[#DCEAE6] dark:border-slate-700/80`}
+                    >
+                      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#E88B6B]" />
+                      <div className="flex flex-wrap items-start justify-between gap-2.5">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-full bg-[#EAF3F2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#2D6D76]">
+                            <span className="rounded-full bg-[#EAF3F2] dark:bg-[#387E89]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#2D6D76] dark:text-[#8DD7CF]">
                               {reqItem.category.replace('-', ' ')}
                             </span>
-                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusTone}`}>
+                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusTone}`}>
+                              {!isClosed && (
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isVerified ? 'bg-[#387E89] animate-pulse' : 'bg-[#E88B6B] animate-pulse'
+                                  }`}
+                                />
+                              )}
                               {statusLabel}
                             </span>
                             {reqItem.assignedFacultyId && String(reqItem.assignedFacultyId._id || reqItem.assignedFacultyId) === String(userId) && (
-                              <span className="rounded-full bg-[#387E89] px-2 py-0.5 text-[10px] font-bold text-white">
+                              <span className="rounded-full bg-[#387E89] px-2.5 py-0.5 text-[10px] font-bold text-white">
                                 Assigned to you
                               </span>
                             )}
                           </div>
-                          <h4 className="mt-1.5 text-sm font-bold text-[#26363A] dark:text-white">{reqItem.title}</h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <h4 className="mt-2 text-[15px] font-extrabold tracking-tight text-[#26363A] dark:text-white">{reqItem.title}</h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                             {reqItem.studentId?.name || 'Student'} · {reqItem.department}{reqItem.batch ? ` · Batch ${reqItem.batch}` : ''}
                             {reqItem.timeline ? ` · Timeline: ${reqItem.timeline}` : ''}
                           </p>
                         </div>
-                        <div className="w-full sm:w-auto flex sm:block items-center justify-between gap-2 rounded-xl bg-[#F4FAF9] dark:bg-slate-800/80 border border-[#DCEAE7] dark:border-slate-700 px-3 py-1.5 sm:text-right">
+                        <div className="w-full sm:w-auto flex sm:block items-center justify-between gap-2 rounded-2xl bg-gradient-to-br from-[#F4FAF9] to-[#FFF7F3] dark:from-slate-800/90 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 px-3.5 py-2 sm:text-right">
                           <p className="text-sm font-black tabular-nums text-[#2D6D76] dark:text-[#8DD7CF]">
                             ₹{Number(reqItem.amountNeeded || 0).toLocaleString('en-IN')}
                           </p>
-                          <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                            ₹{Number(reqItem.committedAmount || 0).toLocaleString('en-IN')} pledged ({pct}%)
+                          <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                            ₹{Number(reqItem.committedAmount || 0).toLocaleString('en-IN')} pledged · {pct}%
                           </p>
                         </div>
                       </div>
 
-                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EAF3F2] dark:bg-slate-800">
-                        <div className="h-full rounded-full bg-gradient-to-r from-[#66C7C0] to-[#387E89]" style={{ width: `${pct}%` }} />
+                      {/* MSGI Workflow Progress Stepper */}
+                      <div className="mt-3 rounded-2xl bg-[#F8FBFA] dark:bg-slate-800/60 border border-[#E5EEEC] dark:border-slate-700/80 px-3 py-2.5">
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {stepperSteps.map((step) => (
+                            <div key={step.key} className="flex flex-col items-center text-center">
+                              <div
+                                className={`w-full h-1.5 rounded-full mb-1.5 transition-all ${
+                                  step.closed
+                                    ? 'bg-rose-400'
+                                    : step.done
+                                      ? 'bg-gradient-to-r from-[#387E89] to-[#66C7C0]'
+                                      : step.active
+                                        ? 'bg-gradient-to-r from-[#E88B6B] to-[#F1A78C]'
+                                        : 'bg-slate-200 dark:bg-slate-700'
+                                }`}
+                              />
+                              <span
+                                className={`text-[9.5px] leading-tight font-bold ${
+                                  step.closed
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : step.done
+                                      ? 'text-[#2D6D76] dark:text-[#8DD7CF]'
+                                      : step.active
+                                        ? 'text-[#C86643] dark:text-[#F5B096]'
+                                        : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                {step.label}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                          <span>
+                            {reqItem.pledgeCount || 0} {reqItem.pledgeCount === 1 ? 'sponsor' : 'sponsors'}
+                          </span>
+                          <span>
+                            ₹{Number(reqItem.remainingAmount ?? Math.max(0, (reqItem.amountNeeded || 0) - (reqItem.committedAmount || 0))).toLocaleString('en-IN')} remaining
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E5EEEC] dark:bg-slate-700">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#387E89] via-[#66C7C0] to-[#E88B6B] transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
 
                       <p className="mt-2.5 text-xs font-semibold text-[#26363A] dark:text-slate-200">{reqItem.purpose}</p>

@@ -42,9 +42,16 @@ export default function Signup() {
 
   const hasConfirm = confirmPassword.length > 0;
   const passwordsMatch = hasConfirm && form.password === confirmPassword;
+  const normalizedEmail = form.email.trim().toLowerCase();
+  const isStudentEmailInvalid =
+    form.role === 'student' && normalizedEmail.length > 0 && !normalizedEmail.endsWith('@msec.edu.in');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.role === 'student' && !normalizedEmail.endsWith('@msec.edu.in')) {
+      setError('Students must sign up using an @msec.edu.in email address.');
+      return;
+    }
     if (form.password !== confirmPassword) {
       setError('Passwords do not match.');
       return;
@@ -115,10 +122,28 @@ export default function Signup() {
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
                   <input
-                    name="email" type="email" className="input-premium pl-10" placeholder="name@msec.edu.in"
-                    value={form.email} onChange={handleChange} required
+                    name="email"
+                    type="email"
+                    className={`input-premium pl-10 transition-colors ${
+                      isStudentEmailInvalid ? '!border-rose-400 focus:!border-rose-500 focus:!ring-rose-500/15' : ''
+                    }`}
+                    placeholder={form.role === 'student' ? 'name@msec.edu.in' : 'you@example.com'}
+                    value={form.email}
+                    onChange={handleChange}
+                    required
                   />
                 </div>
+                {form.role === 'student' && (
+                  <p className={`text-[11px] font-semibold ${isStudentEmailInvalid ? 'text-rose-600 flex items-center gap-1' : 'text-slate-500'}`}>
+                    {isStudentEmailInvalid ? (
+                      <>
+                        <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" /> Only @msec.edu.in email addresses are allowed for student signup.
+                      </>
+                    ) : (
+                      'Students must sign up with their official @msec.edu.in email.'
+                    )}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

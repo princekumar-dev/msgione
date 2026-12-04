@@ -135,7 +135,7 @@ async function getAidRequests(req, res) {
 
     let filter = {};
     if (req.user.role === 'student') {
-      filter = { $or: [{ studentId: req.user.id }, { status: 'verified' }] };
+      filter = { studentId: req.user.id };
     } else if (req.user.role === 'faculty') {
       const faculty = await User.findById(req.user.id).select('department').lean();
       const orClauses = [{ assignedFacultyId: req.user.id }];
@@ -421,6 +421,9 @@ async function startAidChat(req, res) {
     if (!isValidId(requestId)) return res.status(400).json({ success: false, error: 'Invalid aid request' });
     const request = await AidRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, error: 'Funding request not found' });
+    if (req.user.role === 'student' && String(request.studentId) !== String(req.user.id)) {
+      return res.status(403).json({ success: false, error: 'You can only chat about your own funding request' });
+    }
 
     let targetUserId = req.body?.targetUserId;
     if (!isValidId(targetUserId)) {

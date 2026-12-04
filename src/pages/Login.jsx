@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, ArrowRight, ShieldCheck, GraduationCap, Building, Lock as LockIcon } from 'lucide-react';
+import { Mail, ArrowRight, ShieldCheck, GraduationCap, Building, Lock as LockIcon, Eye, EyeOff } from 'lucide-react';
 import BrandIdentity from '../components/BrandIdentity.jsx';
 import { MsgiLoader, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
 import apiClient from '../utils/apiClient.js';
@@ -16,6 +16,7 @@ const ROLES = [
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('student');
   const [loading, startLoading, finishLoading] = useMinimumLoaderTime(false);
   const [error, setError] = useState(null);
@@ -98,14 +99,22 @@ export default function Login() {
                 <input
                   id="login-password"
                   name="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  className="input-premium bg-white pl-10 text-slate-900 placeholder:text-slate-500"
+                  className="input-premium bg-white pl-10 pr-10 text-slate-900 placeholder:text-slate-500"
                   placeholder="Enter your password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#387E89] transition-colors"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 

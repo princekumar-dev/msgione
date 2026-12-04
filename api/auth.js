@@ -100,11 +100,18 @@ async function handleSignup(req, res) {
     if (!['student', 'faculty', 'alumni'].includes(role)) {
       return res.status(400).json({ success: false, error: 'Invalid role' });
     }
+    const normalizedEmail = String(email).trim().toLowerCase();
+    if (role === 'student' && !normalizedEmail.endsWith('@msec.edu.in')) {
+      return res.status(400).json({
+        success: false,
+        error: 'Students must sign up using an @msec.edu.in email address',
+      });
+    }
     if ((role === 'alumni' || role === 'student') && !String(rollNumber || '').trim()) {
       return res.status(400).json({ success: false, error: `College register number is required for ${role}` });
     }
 
-    const existing = await User.findOne({ email: email.toLowerCase() });
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(409).json({ success: false, error: 'Email already registered' });
     }

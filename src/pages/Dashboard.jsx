@@ -690,19 +690,27 @@ export default function Dashboard({ user }) {
               {otherStories.length === 0 && (
                 <Link
                   to="/connections"
-                  className="flex items-center gap-2.5 rounded-2xl border border-dashed border-[#CFE2DE] dark:border-slate-700 bg-[#F7FBFA] dark:bg-slate-800/60 px-3.5 py-2.5 text-left hover:border-[#387E89] transition-colors flex-shrink-0"
+                  className="group flex-1 min-w-[220px] flex items-center justify-between gap-3 rounded-2xl border border-[#DCEAE6] dark:border-slate-700/80 bg-gradient-to-r from-[#F4FAF8] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/80 px-3.5 py-2.5 shadow-[0_2px_10px_rgba(56,126,137,0.06)] hover:border-[#387E89]/50 hover:shadow-[0_6px_18px_rgba(56,126,137,0.12)] transition-all"
                 >
-                  <div className="w-8 h-8 rounded-full bg-[#387E89]/10 text-[#387E89] dark:text-[#66C7C0] flex items-center justify-center flex-shrink-0">
-                    <Users className="h-4 w-4" />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="p-[2px] rounded-full msgi-pulse-rim flex-shrink-0">
+                      <span className="w-9 h-9 rounded-full bg-white dark:bg-slate-900 text-[#387E89] dark:text-[#66C7C0] flex items-center justify-center">
+                        <Users className="h-4 w-4" />
+                      </span>
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#26363A] dark:text-white truncate">
+                        Connect for 24h Pulses
+                      </p>
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        Updates from your connections appear here
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-[#26363A] dark:text-white leading-tight">
-                      Connect for 24h Pulses
-                    </p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
-                      Pulses from your connections appear here
-                    </p>
-                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#387E89]/10 dark:bg-[#66C7C0]/15 text-[#2D6D76] dark:text-[#66C7C0] px-2.5 py-1 text-[10.5px] font-bold flex-shrink-0 group-hover:bg-[#387E89] group-hover:text-white transition-colors">
+                    Discover
+                    <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
                 </Link>
               )}
             </div>
