@@ -18,6 +18,7 @@ import {
   User,
 } from '../models.js';
 import { canViewPost } from './posts.js';
+import { clearUserSearchCache } from './users.js';
 
 const aidCache = new LRUCache({ max: 200, ttl: 1000 * 20 });
 
@@ -229,7 +230,7 @@ async function createAidRequest(req, res) {
         [assignedFacultyId],
         'New funding verification request',
         `${req.user.name} chose you to verify "${title}" (₹${amountNeeded.toLocaleString('en-IN')}).`,
-        '/launchpad'
+        '/launchpad?tab=funding'
       );
     }
     aidCache.clear();
@@ -276,7 +277,7 @@ async function verifyAidRequest(req, res) {
       action === 'decline'
         ? `Faculty closed your request${verificationNote ? `: ${verificationNote}` : '.'}`
         : 'A faculty member verified your request. It is now visible to alumni sponsors.',
-      '/launchpad'
+      '/launchpad?tab=funding'
     );
     aidCache.clear();
     return res.json({ success: true, request: verified });
@@ -357,6 +358,21 @@ async function createAidPledge(req, res) {
       message,
       conversationId: conversation._id,
     });
+    const sponsorName = participantNameMap.get(String(req.user.id)) || req.user.name || 'Alumni Sponsor';
+    const initialOfferText = kind === 'cash'
+      ? `Offered a funding pledge of ₹${amount.toLocaleString('en-IN')} for "${request.title}".${message ? `\n\n${message}` : ''}`
+      : `Offered ${kind === 'voucher' ? 'a voucher' : 'direct payment'} support for "${request.title}": ${message}`;
+    const initialMsg = await Message.create({
+      conversationId: conversation._id,
+      senderId: req.user.id,
+      senderName: sponsorName,
+      text: initialOfferText,
+      readBy: [req.user.id],
+    });
+    await Conversation.updateOne(
+      { _id: conversation._id },
+      { $set: { lastMessage: initialMsg._id, updatedAt: new Date() } }
+    );
 
     await sendNotifications(
       [request.studentId, request.verifiedBy],
@@ -1339,7 +1355,7 @@ async function createEndorsementRequest(req, res) {
       [mentor._id],
       'New endorsement & guidance request',
       `${student?.name || 'A student'} requested your guidance and endorsement for "${title}".`,
-      mentor.role === 'faculty' ? '/faculty' : '/alumni'
+      '/launchpad?tab=endorsements'
     );
 
     return res.status(201).json({ success: true, request: populated });
@@ -1456,6 +1472,15 @@ async function reviewEndorsementRequest(req, res) {
     if (nextStatus === 'endorsed' && !wasEndorsed) {
       await bumpMentorMetrics(req.user.id, { endorsementsDelta: 1 });
     }
+    if (nextStatus === 'endorsed' && req.user.role === 'faculty') {
+      const skillName = cleanText(existing.title, 60) || 'Campus Endorsement';
+      await SkillEndorsement.findOneAndUpdate(
+        { studentId: existing.studentId, facultyId: req.user.id, skill: skillName },
+        { $set: { note: guidanceNote || cleanText(existing.description, 300) || '' } },
+        { upsert: true }
+      ).catch(() => {});
+      clearUserSearchCache();
+    }
 
     await sendNotifications(
       [existing.studentId],
@@ -1463,7 +1488,7 @@ async function reviewEndorsementRequest(req, res) {
       nextStatus === 'endorsed'
         ? `Your mentor endorsed your request for "${existing.title}".`
         : `Your mentor reviewed "${existing.title}".`,
-      '/launchpad'
+      '/launchpad?tab=endorsements'
     );
 
     return res.json({ success: true, request: updated });

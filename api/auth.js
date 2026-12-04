@@ -100,8 +100,8 @@ async function handleSignup(req, res) {
     if (!['student', 'faculty', 'alumni'].includes(role)) {
       return res.status(400).json({ success: false, error: 'Invalid role' });
     }
-    if (role === 'alumni' && !String(rollNumber || '').trim()) {
-      return res.status(400).json({ success: false, error: 'College register number is required for alumni' });
+    if ((role === 'alumni' || role === 'student') && !String(rollNumber || '').trim()) {
+      return res.status(400).json({ success: false, error: `College register number is required for ${role}` });
     }
 
     const existing = await User.findOne({ email: email.toLowerCase() });

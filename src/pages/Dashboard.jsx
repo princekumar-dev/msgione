@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Cake,
   TrendingUp,
+  RefreshCw,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from '../components/GlassPanel.jsx';
@@ -26,6 +27,7 @@ import CreateComposerModal from '../components/CreateComposerModal.jsx';
 import StoryViewerModal from '../components/StoryViewerModal.jsx';
 import { MsgiLoader, FeedSkeleton, useMinimumLoaderTime } from '../components/MsgiLoader.jsx';
 import MsgiSlidingTabs, { useTabSlideDirection } from '../components/MsgiSlidingTabs.jsx';
+import { useToast } from '../components/ToastContext.jsx';
 import { getRoleLabel, getRoleColor, getRoleTheme } from '../utils/auth.js';
 
 const FEED_TABS = [
@@ -41,6 +43,7 @@ const FEED_TABS = [
 
 export default function Dashboard({ user }) {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [profile, setProfile] = useState(user);
   const [posts, setPosts] = useState([]);
   const [suggestedUsers, setSuggestedUsers] = useState([]);
@@ -57,6 +60,9 @@ export default function Dashboard({ user }) {
   const [feedLoading, setFeedLoading] = useState(false);
   const feedCacheRef = useRef(new Map());
   const [now, setNow] = useState(() => new Date());
+  const [pullDistance, setPullDistance] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const pullStartRef = useRef(null);
 
   useEffect(() => {
     const iv = setInterval(() => setNow(new Date()), 30000);
@@ -98,6 +104,9 @@ export default function Dashboard({ user }) {
         params.set('role', tab);
       } else if (['event', 'opportunity', 'achievement'].includes(tab)) {
         params.set('category', tab);
+      }
+      if (forceRefresh) {
+        params.set('refresh', '1');
       }
       const res = await apiClient.get(`/api/posts/feed?${params.toString()}`, { cache: false });
       if (res.success) {
@@ -191,6 +200,71 @@ export default function Dashboard({ user }) {
   const currentUser = profile || user;
   const userRole = currentUser?.role || 'student';
   const currentUserId = currentUser?.id || currentUser?._id;
+
+  const handleRefreshHome = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      const [, stRes, bRes] = await Promise.allSettled([
+        loadFeed(activeTab, true),
+        apiClient.get('/api/stories', { cache: false }),
+        apiClient.get('/api/birthday/today', { cache: false }),
+      ]);
+      if (stRes.status === 'fulfilled' && stRes.value?.success) {
+        setStories(stRes.value.stories || []);
+      }
+      if (bRes.status === 'fulfilled' && bRes.value?.success) {
+        setBirthdays((bRes.value.birthdays || []).filter((b) => !b.isSelf));
+      }
+      showToast('Home feed refreshed with latest posts');
+    } finally {
+      setRefreshing(false);
+      setPullDistance(0);
+    }
+  }, [refreshing, loadFeed, activeTab, showToast]);
+
+  const handleTouchStart = (e) => {
+    if (refreshing || window.scrollY > 4 || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    pullStartRef.current = { x: t.clientX, y: t.clientY, pulling: false };
+  };
+
+  const handleTouchMove = (e) => {
+    const start = pullStartRef.current;
+    if (!start || refreshing || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+
+    if (!start.pulling) {
+      if (dy <= 8 || Math.abs(dx) > Math.abs(dy) || window.scrollY > 4) {
+        if (Math.abs(dx) > 12 || dy < -8 || window.scrollY > 4) {
+          pullStartRef.current = null;
+        }
+        return;
+      }
+      start.pulling = true;
+    }
+
+    if (start.pulling && dy > 0) {
+      setPullDistance(Math.min(84, dy * 0.45));
+    }
+  };
+
+  const handleTouchEnd = () => {
+    const start = pullStartRef.current;
+    pullStartRef.current = null;
+    if (!start?.pulling) {
+      setPullDistance(0);
+      return;
+    }
+    if (pullDistance >= 56 && !refreshing) {
+      setPullDistance(52);
+      handleRefreshHome();
+    } else {
+      setPullDistance(0);
+    }
+  };
 
   const roleTheme = getRoleTheme(userRole);
   const roleBannerClass = roleTheme.banner;
@@ -347,7 +421,36 @@ export default function Dashboard({ user }) {
       : 'from-[#F1F8F6] via-white to-[#FAF8F2]';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5">
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      className="max-w-7xl mx-auto space-y-5"
+    >
+      {(pullDistance > 0 || refreshing) && (
+        <div
+          style={{
+            height: `${refreshing ? 52 : pullDistance}px`,
+            transition: pullStartRef.current?.pulling ? 'none' : 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+          className="flex items-center justify-center overflow-hidden"
+        >
+          <div className="inline-flex items-center gap-2 rounded-full bg-white/95 dark:bg-slate-900/95 border border-[#DCE6E3] dark:border-slate-700 px-3.5 py-1.5 shadow-sm text-xs font-semibold text-[#387E89] dark:text-[#66C7C0]">
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+              style={!refreshing ? { transform: `rotate(${Math.round(pullDistance * 4)}deg)` } : undefined}
+            />
+            <span>
+              {refreshing
+                ? 'Refreshing latest posts…'
+                : pullDistance >= 56
+                  ? 'Release to refresh'
+                  : 'Pull down to refresh'}
+            </span>
+          </div>
+        </div>
+      )}
       {/* MSGI ONE Campus Welcome */}
       <section className={`hidden md:block rounded-3xl bg-gradient-to-br ${heroTone} dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 border border-[#E5EAE7] dark:border-slate-800 shadow-sm p-5 sm:p-6`}>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, Lock, User as UserIcon, Phone, Building, GraduationCap, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, Phone, Building, GraduationCap, ShieldCheck, ArrowRight, Eye, EyeOff, Check, AlertCircle } from 'lucide-react';
 import BrandIdentity from '../components/BrandIdentity.jsx';
 import { MsgiSelect, MsgiDobSelector, DEPARTMENT_OPTIONS } from '../components/MsgiSelect.jsx';
 import apiClient from '../utils/apiClient.js';
@@ -22,6 +22,9 @@ export default function Signup() {
     name: '', email: '', password: '', role: 'student',
     department: '', batch: '', section: '', rollNumber: '', employeeId: '', phoneNumber: '', bio: '', dateOfBirth: ''
   });
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const navigate = useNavigate();
@@ -37,8 +40,15 @@ export default function Signup() {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
+  const hasConfirm = confirmPassword.length > 0;
+  const passwordsMatch = hasConfirm && form.password === confirmPassword;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -50,7 +60,7 @@ export default function Signup() {
         department: form.department,
         batch: form.batch,
         section: form.section,
-        rollNumber: form.role === 'alumni' ? form.rollNumber : '',
+        rollNumber: form.role === 'alumni' || form.role === 'student' ? form.rollNumber : '',
         employeeId: form.role === 'faculty' ? form.employeeId : '',
         phoneNumber: form.phoneNumber,
         bio: form.bio,
@@ -111,14 +121,78 @@ export default function Signup() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    name="password" type="password" className="input-premium pl-10" placeholder="••••••••"
-                    value={form.password} onChange={handleChange} required minLength="6"
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Password</label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      className="input-premium pl-10 pr-10"
+                      placeholder="Create password"
+                      value={form.password}
+                      onChange={handleChange}
+                      required
+                      minLength="6"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#387E89] transition-colors"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Confirm Password</label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      name="confirmPassword"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      className={`input-premium pl-10 pr-10 transition-colors ${
+                        hasConfirm
+                          ? passwordsMatch
+                            ? '!border-emerald-400 focus:!border-emerald-500 focus:!ring-emerald-500/15'
+                            : '!border-rose-400 focus:!border-rose-500 focus:!ring-rose-500/15'
+                          : ''
+                      }`}
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      minLength="6"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#387E89] transition-colors"
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {hasConfirm && (
+                    <p
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                        passwordsMatch ? 'text-emerald-600' : 'text-rose-600'
+                      }`}
+                    >
+                      {passwordsMatch ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" /> Passwords match
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="h-3.5 w-3.5" /> Passwords do not match
+                        </>
+                      )}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -194,7 +268,7 @@ export default function Signup() {
                 </div>
               )}
 
-              {form.role === 'alumni' && (
+              {(form.role === 'alumni' || form.role === 'student') && (
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     College Register Number

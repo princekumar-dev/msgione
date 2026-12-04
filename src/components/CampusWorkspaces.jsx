@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Award, BadgeCheck, BriefcaseBusiness, Coins, Handshake, HeartHandshake, MessageSquare, Plus, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from './GlassPanel.jsx';
@@ -21,6 +21,7 @@ function firstLine(text) {
 
 export default function CampusWorkspaces({ user, embedded = false, refreshKey = 0 }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { showToast } = useToast();
   const userId = user?.id || user?._id;
   const role = user?.role;
@@ -73,6 +74,21 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
   const [endorseStep, setEndorseStep] = useState(1);
   const [bookingMentor, setBookingMentor] = useState(null);
   const [bookingStep, setBookingStep] = useState(1);
+
+  useEffect(() => {
+    const requestedTab = (searchParams.get('tab') || searchParams.get('workflow') || '').toLowerCase();
+    if (!requestedTab) return;
+    if (requestedTab === 'funding' || requestedTab === 'aid') {
+      setModalTab('funding');
+      setModalOpen(true);
+    } else if (requestedTab === 'endorsements' || requestedTab === 'mentorship') {
+      setModalTab('mentorship');
+      setModalOpen(true);
+    } else if (requestedTab === 'projects') {
+      setModalTab('projects');
+      setModalOpen(true);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (!modalOpen) return;

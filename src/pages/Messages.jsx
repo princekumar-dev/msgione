@@ -84,7 +84,7 @@ function writeChatCache(userId, conversations, messagesByConv) {
 const isRenderableMediaUrl = (url) =>
   typeof url === 'string' && /^(data:|https?:\/\/|blob:|\/)/i.test(url.trim());
 
-function ChatMediaImage({ src, alt, fileName, isMine }) {
+function ChatMediaImage({ src, alt, fileName, isMine, onOpen }) {
   const [failed, setFailed] = useState(false);
 
   if (failed || !isRenderableMediaUrl(src)) {
@@ -103,14 +103,24 @@ function ChatMediaImage({ src, alt, fileName, isMine }) {
   }
 
   return (
-    <img
-      src={src}
-      alt={alt || 'attachment'}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      className="rounded-xl max-h-60 w-full object-cover bg-black/10"
-    />
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen?.();
+      }}
+      className="group relative block w-full overflow-hidden rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 cursor-zoom-in"
+      aria-label={`Open ${fileName || 'attachment'}`}
+    >
+      <img
+        src={src}
+        alt={alt || 'attachment'}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="rounded-xl max-h-60 w-full object-cover bg-black/10 transition-transform duration-200 group-hover:scale-[1.02]"
+      />
+    </button>
   );
 }
 
@@ -151,6 +161,7 @@ export default function Messages({ user }) {
   const [selectedGroupMembers, setSelectedGroupMembers] = useState([]);
   const [input, setInput] = useState('');
   const [media, setMedia] = useState([]);
+  const [previewMedia, setPreviewMedia] = useState(null);
   const [loading, setLoading] = useState(initialCache.conversations.length === 0);
   const [sending, setSending] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
@@ -1919,17 +1930,22 @@ export default function Messages({ user }) {
                                         className="h-44 w-52 max-w-full rounded-xl msgi-shimmer border border-white/15"
                                       />
                                     ) : !isRenderableMediaUrl(item.url) ? (
-                                      <div
+                                      <button
                                         key={mi}
-                                        className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs ${
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          showToast('Encrypted on an earlier session/device — cannot be opened here.', 'info');
+                                        }}
+                                        className={`w-full text-left flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs transition-colors ${
                                           isMine
-                                            ? 'bg-white/15 text-white/90 border border-white/20'
-                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                            ? 'bg-white/15 hover:bg-white/20 text-white/90 border border-white/20'
+                                            : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                                         }`}
                                       >
                                         <Lock className="h-3.5 w-3.5 flex-shrink-0 opacity-80" />
                                         <span className="truncate">{item.fileName ? `Encrypted: ${item.fileName}` : 'Encrypted attachment'}</span>
-                                      </div>
+                                      </button>
                                     ) : item.type === 'video' ? (
                                       <video key={mi} src={item.url} controls preload="metadata" className="rounded-xl max-h-60 w-full object-cover" />
                                     ) : item.type === 'file' ? (
@@ -1954,6 +1970,7 @@ export default function Messages({ user }) {
                                         alt={item.fileName || 'attachment'}
                                         fileName={item.fileName}
                                         isMine={isMine}
+                                        onOpen={() => setPreviewMedia({ url: item.url, fileName: item.fileName || 'attachment' })}
                                       />
                                     )
                                   )}
@@ -2213,6 +2230,47 @@ export default function Messages({ user }) {
           document.body
         );
       })()}
+      {previewMedia && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewMedia(null)}
+          className="fixed inset-0 z-[210] bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl flex items-center justify-between gap-3 mb-3 text-white"
+          >
+            <p className="text-xs font-semibold truncate text-white/85">
+              {previewMedia.fileName || 'Attachment'}
+            </p>
+            <div className="flex items-center gap-2">
+              <a
+                href={previewMedia.url}
+                download={previewMedia.fileName || 'attachment'}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold text-white transition-colors"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Save
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewMedia(null)}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors"
+                aria-label="Close attachment preview"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          <img
+            src={previewMedia.url}
+            alt={previewMedia.fileName || 'attachment'}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82vh] rounded-2xl object-contain shadow-2xl border border-white/10"
+          />
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

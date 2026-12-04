@@ -1,5 +1,6 @@
+import mongoose from 'mongoose';
 import { LRUCache } from 'lru-cache';
-import { Story, User, Conversation, Message, Notification, MediaAsset } from '../models.js';
+import { Story, User, Connection, Conversation, Message, Notification, MediaAsset } from '../models.js';
 import {
   compressImageDataUrl,
   fetchUserMediaProfiles,
@@ -8,7 +9,11 @@ import {
   toAvatarUrl,
 } from './mediaHelper.js';
 
-const storiesCache = new LRUCache({ max: 10, ttl: 1000 * 15 });
+const storiesCache = new LRUCache({ max: 150, ttl: 1000 * 15 });
+
+export function clearStoriesCache() {
+  storiesCache.clear();
+}
 
 export default async function storiesHandler(req, res) {
   if (req.method === 'GET') return getStories(req, res);
@@ -22,13 +27,29 @@ export default async function storiesHandler(req, res) {
 
 async function getStories(req, res) {
   try {
-    const cached = storiesCache.get('active');
+    const userId = String(req.user.id);
+    const cached = storiesCache.get(userId);
     if (cached) {
       return res.json({ success: true, stories: cached });
     }
     const now = new Date();
+    const connections = await Connection.find({
+      $or: [{ requesterId: userId }, { recipientId: userId }],
+      status: 'accepted',
+    })
+      .select('requesterId recipientId')
+      .lean();
+    const allowedIdSet = new Set([userId]);
+    for (const c of connections) {
+      allowedIdSet.add(String(c.requesterId));
+      allowedIdSet.add(String(c.recipientId));
+    }
+    const allowedAuthorIds = Array.from(allowedIdSet)
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
     const stories = await Story.aggregate([
-      { $match: { expiresAt: { $gt: now } } },
+      { $match: { expiresAt: { $gt: now }, authorId: { $in: allowedAuthorIds } } },
       { $sort: { createdAt: -1 } },
       { $limit: 30 },
       {
@@ -61,7 +82,7 @@ async function getStories(req, res) {
       });
     });
 
-    storiesCache.set('active', enriched);
+    storiesCache.set(userId, enriched);
     return res.json({
       success: true,
       stories: enriched,

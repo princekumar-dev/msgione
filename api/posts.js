@@ -86,10 +86,11 @@ async function getUserPostCount(req, res) {
 
 async function getFeed(req, res) {
   try {
-    const { limit = 20, skip = 0, before, visibility = 'public', role, category } = req.query || {};
+    const { limit = 20, skip = 0, before, visibility = 'public', role, category, refresh } = req.query || {};
+    const isRefresh = refresh === '1' || refresh === 'true';
     const userId = req.user.id;
     const feedKey = `${userId}:${limit}:${skip}:${before || ''}:${visibility}:${role || ''}:${category || ''}`;
-    const cachedFeed = feedCache.get(feedKey);
+    const cachedFeed = !isRefresh ? feedCache.get(feedKey) : null;
     if (cachedFeed) {
       res.setHeader('X-Cache', 'HIT');
       return res.json(cachedFeed);
@@ -242,7 +243,9 @@ async function getFeed(req, res) {
           }
         }
         const ageHours = Math.max(0, (nowMs - new Date(p.createdAt).getTime()) / 3600000);
-        const recencyScore = Math.exp(-ageHours / 24) * 50;
+        const recencyScore = isRefresh
+          ? Math.exp(-ageHours / 10) * 85
+          : Math.exp(-ageHours / 24) * 50;
         const engagementScore = (p.likeCount || 0) * 3 + (p.comments?.length || 0) * 5;
         const isConn = connectedIds.has(authorIdStr) ? 20 : 0;
         const sameDept = me?.department && authorObj?.department === me.department ? 12 : 0;

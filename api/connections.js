@@ -1,6 +1,7 @@
 import { Connection, User, Notification } from '../models.js';
 import { fetchUserMediaProfiles, userMediaProjectionStages } from './mediaHelper.js';
 import { clearUserSearchCache } from './users.js';
+import { clearStoriesCache } from './stories.js';
 
 export default async function connectionsHandler(req, res) {
   if (req.method === 'POST' && req.path.endsWith('/send')) return sendConnection(req, res);
@@ -144,6 +145,7 @@ async function respondConnection(req, res) {
     }
 
     clearUserSearchCache();
+    if (action === 'accept') clearStoriesCache();
     return res.json({ success: true, connection: conn });
   } catch (err) {
     console.error('Respond connection error:', err);

@@ -204,12 +204,13 @@ export async function decryptText(
   }
 }
 
-export async function encryptMediaList(mediaList = [], conversationId, participantIds, e2eeOpts = {}) {
+export async function encryptMediaList(mediaList = [], conversationId, participantIds, _e2eeOpts = {}) {
   if (!Array.isArray(mediaList) || mediaList.length === 0) return [];
   return Promise.all(
     mediaList.map(async (item) => ({
       ...item,
-      url: await encryptText(item.url, conversationId, participantIds, e2eeOpts),
+      // Use conversation-scoped AES-256-GCM (v1) for media so attachments remain visible across devices/sessions
+      url: await encryptText(item.url, conversationId, participantIds, {}),
     }))
   );
 }
