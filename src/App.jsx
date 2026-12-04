@@ -7,6 +7,7 @@ import BottomNav from './components/BottomNav.jsx';
 import BirthdayAlertPopup from './components/BirthdayAlertPopup.jsx';
 import { ToastProvider } from './components/ToastContext.jsx';
 import { getToken, getUser, getDashboardPath, isBirthdayToday } from './utils/auth.js';
+import apiClient from './utils/apiClient.js';
 import { MsgiLoader, useMinimumLoaderTime } from './components/MsgiLoader.jsx';
 
 const Login = lazy(() => import('./pages/Login.jsx'));
@@ -188,6 +189,38 @@ export default function App() {
       finishAuthLoading();
     };
     check();
+    const tok = getToken();
+    const usr = getUser();
+    const uid = usr?.id || usr?._id;
+    if (tok && uid) {
+      apiClient
+        .get(`/api/users/user/${uid}`, { cache: false })
+        .then((res) => {
+          if (!res?.success || !res.user) return;
+          const fresh = res.user;
+          const stored = getUser() || {};
+          const nextPhoto = fresh.profilePhoto || '';
+          if (
+            stored.profilePhoto !== nextPhoto ||
+            stored.name !== fresh.name ||
+            stored.coverPhoto !== (fresh.coverPhoto || '')
+          ) {
+            localStorage.setItem(
+              'msgione_user',
+              JSON.stringify({
+                ...stored,
+                name: fresh.name,
+                profilePhoto: nextPhoto,
+                coverPhoto: fresh.coverPhoto || '',
+                department: fresh.department,
+                batch: fresh.batch,
+              })
+            );
+            check();
+          }
+        })
+        .catch(() => {});
+    }
     window.addEventListener('authStateChanged', check);
     return () => window.removeEventListener('authStateChanged', check);
   }, []);

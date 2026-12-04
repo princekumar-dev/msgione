@@ -43,8 +43,36 @@ export default function Profile({ user }) {
         apiClient.get(`/api/campus/impact/${targetId}`, { cache: false }),
       ]);
       if (pRes.status === 'fulfilled' && pRes.value.success) {
-        setProfile(pRes.value.user);
-        setConnectionStatus(pRes.value.user.connectionStatus || null);
+        const freshUser = pRes.value.user;
+        setProfile(freshUser);
+        setConnectionStatus(freshUser.connectionStatus || null);
+        if (isSelf && freshUser) {
+          try {
+            const stored = JSON.parse(localStorage.getItem('msgione_user') || '{}');
+            const nextPhoto = freshUser.profilePhoto || '';
+            const nextCover = freshUser.coverPhoto || '';
+            if (
+              stored.profilePhoto !== nextPhoto ||
+              stored.coverPhoto !== nextCover ||
+              stored.name !== freshUser.name
+            ) {
+              localStorage.setItem(
+                'msgione_user',
+                JSON.stringify({
+                  ...stored,
+                  name: freshUser.name,
+                  profilePhoto: nextPhoto,
+                  coverPhoto: nextCover,
+                  department: freshUser.department,
+                  batch: freshUser.batch,
+                })
+              );
+              window.dispatchEvent(new Event('authStateChanged'));
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
       }
       if (postsRes.status === 'fulfilled' && postsRes.value.success) {
         setPosts(postsRes.value.posts || []);
