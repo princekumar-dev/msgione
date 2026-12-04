@@ -376,6 +376,9 @@ async function createAidPledge(req, res) {
       conversationId: conversation._id,
     });
     const sponsorName = participantNameMap.get(String(req.user.id)) || req.user.name || 'Alumni Sponsor';
+    const studentName = participantNameMap.get(String(request.studentId)) || 'Student';
+    const facultyName = participantNameMap.get(String(request.verifiedBy)) || 'Faculty Verifier';
+    const pledgeBadge = kind === 'cash' ? 'Funding Pledge' : kind === 'voucher' ? 'Grant / Voucher' : 'Direct Fee Support';
     const initialOfferText = kind === 'cash'
       ? `Offered a funding pledge of ₹${amount.toLocaleString('en-IN')} for "${request.title}".${message ? `\n\n${message}` : ''}`
       : `Offered ${kind === 'voucher' ? 'a voucher' : 'direct payment'} support for "${request.title}": ${message}`;
@@ -384,6 +387,20 @@ async function createAidPledge(req, res) {
       senderId: req.user.id,
       senderName: sponsorName,
       text: initialOfferText,
+      card: {
+        kind: 'aid_pledge',
+        badge: pledgeBadge,
+        title: request.title,
+        subtitle: `${request.category.replace('-', ' ')} · ${request.department || 'MSEC'}`,
+        amount: kind === 'cash' ? amount : 0,
+        targetAmount: request.amountNeeded,
+        studentName,
+        facultyName,
+        alumniName: sponsorName,
+        note: message || '',
+        actionUrl: '/launchpad?tab=funding',
+        actionLabel: 'View Funding Request',
+      },
       readBy: [req.user.id],
     });
     await Conversation.updateOne(
@@ -1431,10 +1448,24 @@ async function initiateEndorsementChat(req, res) {
       const introText = cleanText(req.body?.message, 1000)
         || `Hi! I received your ${request.category} endorsement & guidance request for "${request.title}". Let's discuss how I can guide and endorse you.`;
 
+      const studentDoc = await User.findById(request.studentId).select('name').lean();
       const message = await Message.create({
         conversationId,
         senderId: req.user.id,
+        senderName: req.user.name || 'Mentor',
         text: introText,
+        card: {
+          kind: 'endorsement',
+          badge: 'Endorsement Review',
+          title: request.title,
+          subtitle: `${request.category} guidance & endorsement`,
+          studentName: studentDoc?.name || 'Student',
+          facultyName: req.user.role === 'faculty' ? req.user.name : '',
+          alumniName: req.user.role === 'alumni' ? req.user.name : '',
+          note: introText,
+          actionUrl: '/launchpad?tab=endorsements',
+          actionLabel: 'View Endorsement',
+        },
       });
 
       await Conversation.updateOne(

@@ -1605,27 +1605,30 @@ export default function Messages({ user }) {
                               : 'royal-gradient'
                           }`}
                         >
-                          {activeConvObj.aidRequestId ? <Coins className="h-4.5 w-4.5" /> : getInitials(activeConvObj.groupName)}
+                          {activeConvObj.aidRequestId ? <Coins className="h-5 w-5" /> : getInitials(activeConvObj.groupName)}
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                               {activeConvObj.groupName}
                             </h2>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex-shrink-0 ${
+                              className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full border flex-shrink-0 ${
                                 activeConvObj.aidRequestId
                                   ? 'bg-[#FFF4EF] text-[#B85B38] border-[#F4CBB9] dark:bg-[#E88B6B]/20 dark:text-[#F7B9A3] dark:border-[#E88B6B]/40'
                                   : 'bg-[#EAF3F2] text-[#2D6D76] border-[#BBE2DC] dark:bg-[#387E89]/20 dark:text-[#8DD7CF] dark:border-[#387E89]/40'
                               }`}
                             >
-                              {activeConvObj.aidRequestId ? 'Funding · ' : 'Group · '}
-                              {(activeConvObj.participants?.length || (activeConvObj.partners?.length || 0) + 1)} members
+                              {activeConvObj.aidRequestId
+                                ? 'Funding'
+                                : `Group · ${activeConvObj.participants?.length || (activeConvObj.partners?.length || 0) + 1}`}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
                             {activeConvObj.aidRequestId && activeConvObj.partners?.length
-                              ? `Student, Faculty & Alumni · ${activeConvObj.partners.map((pt) => pt.name).join(', ')}`
+                              ? `You · ${activeConvObj.partners
+                                  .map((pt) => `${pt.name} (${getRoleLabel(pt.role)})`)
+                                  .join(' · ')}`
                               : 'MSGI ONE Collaboration Channel'}
                           </p>
                         </div>
@@ -1633,9 +1636,12 @@ export default function Messages({ user }) {
                       {activeConvObj.aidRequestId && (
                         <Link
                           to="/launchpad?tab=funding"
-                          className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-[#387E89]/35 bg-[#F4FAF9] px-2.5 py-1.5 text-[11px] font-bold text-[#2D6D76] hover:bg-[#EAF3F2] flex-shrink-0 transition-colors"
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#387E89]/35 bg-[#F4FAF9] px-2.5 py-1.5 text-[11px] font-bold text-[#2D6D76] hover:bg-[#EAF3F2] flex-shrink-0 transition-colors"
+                          title="Open Funding Hub"
                         >
-                          <ExternalLink className="h-3 w-3" /> Funding Hub
+                          <ExternalLink className="h-3 w-3" />
+                          <span className="hidden sm:inline">Funding Hub</span>
+                          <span className="sm:hidden">Hub</span>
                         </Link>
                       )}
                     </div>
@@ -2028,7 +2034,84 @@ export default function Messages({ user }) {
                                   )}
                                 </div>
                               )}
-                              {m.text && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words pr-4 sm:pr-5">{m.text}</p>}
+                              {m.card?.kind ? (
+                                <div
+                                  className={`relative overflow-hidden rounded-2xl border p-3.5 space-y-2.5 min-w-[230px] max-w-[300px] ${
+                                    isMine
+                                      ? 'bg-white/95 text-[#26363A] border-white/40 shadow-sm'
+                                      : 'bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/95 dark:via-slate-900 dark:to-slate-800/80 border-[#DCEAE7] dark:border-slate-700 text-[#26363A] dark:text-white'
+                                  }`}
+                                >
+                                  <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#E88B6B]" />
+                                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#387E89]/12 dark:bg-[#66C7C0]/20 text-[#2D6D76] dark:text-[#8DD7CF] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide">
+                                      {m.card.kind === 'aid_pledge' ? (
+                                        <Coins className="h-3 w-3" />
+                                      ) : (
+                                        <ShieldCheck className="h-3 w-3" />
+                                      )}
+                                      {m.card.badge || 'MSGI Update'}
+                                    </span>
+                                    {m.card.amount > 0 && (
+                                      <span className="text-xs font-black tabular-nums text-[#2D6D76] dark:text-[#8DD7CF]">
+                                        ₹{Number(m.card.amount).toLocaleString('en-IN')}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div>
+                                    <p className="text-xs font-extrabold leading-snug">{m.card.title}</p>
+                                    {m.card.subtitle && (
+                                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 capitalize mt-0.5">
+                                        {m.card.subtitle}
+                                        {m.card.targetAmount > 0 ? ` · Goal ₹${Number(m.card.targetAmount).toLocaleString('en-IN')}` : ''}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {(m.card.studentName || m.card.facultyName || m.card.alumniName) && (
+                                    <div className="space-y-1 rounded-xl bg-white/80 dark:bg-slate-800/70 border border-[#E5EEEC] dark:border-slate-700/80 px-2.5 py-2 text-[10.5px]">
+                                      {m.card.studentName && (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-bold text-slate-400 uppercase text-[9.5px]">Student</span>
+                                          <span className="font-bold truncate">{m.card.studentName}</span>
+                                        </div>
+                                      )}
+                                      {m.card.facultyName && (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-bold text-slate-400 uppercase text-[9.5px]">Faculty</span>
+                                          <span className="font-bold truncate text-[#2D6D76] dark:text-[#8DD7CF]">{m.card.facultyName}</span>
+                                        </div>
+                                      )}
+                                      {m.card.alumniName && (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-bold text-slate-400 uppercase text-[9.5px]">Alumni</span>
+                                          <span className="font-bold truncate text-[#B85B38] dark:text-[#F7B9A3]">{m.card.alumniName}</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {m.card.note && (
+                                    <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words">
+                                      {m.card.note}
+                                    </p>
+                                  )}
+
+                                  {m.card.actionUrl && (
+                                    <Link
+                                      to={m.card.actionUrl}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center justify-center gap-1.5 w-full rounded-xl bg-[#387E89] hover:bg-[#2D6D76] text-white py-1.5 px-3 text-[11px] font-bold transition-colors"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      <span>{m.card.actionLabel || 'Open in Launchpad'}</span>
+                                    </Link>
+                                  )}
+                                </div>
+                              ) : (
+                                m.text && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words pr-4 sm:pr-5">{m.text}</p>
+                              )}
                             </>
                           )}
 
