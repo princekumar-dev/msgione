@@ -216,7 +216,8 @@ export default function Dashboard({ user }) {
       if (bRes.status === 'fulfilled' && bRes.value?.success) {
         setBirthdays((bRes.value.birthdays || []).filter((b) => !b.isSelf));
       }
-      showToast('Home feed refreshed with latest posts');
+      const tabLabel = FEED_TABS.find((t) => t.id === activeTab)?.label?.replace(/^[^\w]+/, '') || 'Campus Wall';
+      showToast(`You're all caught up on ${tabLabel}!`);
     } finally {
       setRefreshing(false);
       setPullDistance(0);
