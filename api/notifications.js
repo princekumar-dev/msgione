@@ -10,6 +10,8 @@ export default async function notificationsRouter(req, res) {
   if (req.method === 'GET' && path === '/count') return getCount(req, res);
   if (req.method === 'PATCH' && path.match(/\/([^\/]+)\/read$/)) return markRead(req, res);
   if (req.method === 'PATCH' && path === '/read-all') return markAllRead(req, res);
+  if (req.method === 'DELETE' && (path === '' || path === '/')) return clearAllNotifications(req, res);
+  if (req.method === 'DELETE' && path.match(/^\/([a-f\d]{24})$/i)) return deleteNotification(req, res);
 
   return res.status(404).json({ success: false, error: 'Notification endpoint not found' });
 }
@@ -81,8 +83,33 @@ async function markRead(req, res) {
 async function markAllRead(req, res) {
   try {
     await Notification.updateMany({ userId: req.user.id, read: false }, { read: true });
+    notifCountCache.delete(String(req.user.id));
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to mark all read' });
+  }
+}
+
+async function deleteNotification(req, res) {
+  try {
+    const path = req.path.replace('/api/notifications', '');
+    const match = path.match(/^\/([a-f\d]{24})$/i);
+    const notifId = match?.[1];
+    if (!notifId) return res.status(400).json({ success: false, error: 'Invalid notification ID' });
+    await Notification.deleteOne({ _id: notifId, userId: req.user.id });
+    notifCountCache.delete(String(req.user.id));
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to remove notification' });
+  }
+}
+
+async function clearAllNotifications(req, res) {
+  try {
+    await Notification.deleteMany({ userId: req.user.id });
+    notifCountCache.delete(String(req.user.id));
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, error: 'Failed to clear notifications' });
   }
 }

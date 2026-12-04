@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, UserCheck, Gift, Sparkles, Users, ArrowRight } from 'lucide-react';
+import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, UserCheck, Gift, Sparkles, Users, ArrowRight, Trash2 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
 import { MsgiLoader } from './MsgiLoader.jsx';
@@ -29,6 +29,118 @@ function renderHighlightedMessage(text, isBirthday) {
       </span>
       {rest}
     </>
+  );
+}
+
+function SwipeableNotificationItem({ children, onDismiss }) {
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const pointerStartRef = useRef(null);
+  const swipedRef = useRef(false);
+
+  const handlePointerDown = (e) => {
+    if (dismissing) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('button, input, textarea, a, select')) return;
+
+    pointerStartRef.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      locked: null,
+    };
+    swipedRef.current = false;
+  };
+
+  const handlePointerMove = (e) => {
+    const start = pointerStartRef.current;
+    if (!start || start.id !== e.pointerId || dismissing) return;
+
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+
+    if (!start.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        pointerStartRef.current = null;
+        return;
+      }
+      start.locked = 'x';
+      setDragging(true);
+      swipedRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
+    }
+
+    if (start.locked === 'x') {
+      setOffsetX(dx);
+    }
+  };
+
+  const finishSwipe = (e) => {
+    const start = pointerStartRef.current;
+    if (!start || start.id !== e.pointerId) return;
+    pointerStartRef.current = null;
+    setDragging(false);
+
+    if (Math.abs(offsetX) >= 88) {
+      setDismissing(true);
+      setOffsetX(offsetX > 0 ? 320 : -320);
+      setTimeout(() => {
+        onDismiss?.();
+      }, 180);
+    } else {
+      setOffsetX(0);
+      setTimeout(() => {
+        swipedRef.current = false;
+      }, 0);
+    }
+  };
+
+  const handleClickCapture = (e) => {
+    if (swipedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl touch-pan-y">
+      {Math.abs(offsetX) > 10 && (
+        <div
+          className="absolute inset-0 rounded-2xl bg-gradient-to-r from-rose-500/90 to-red-500/90 flex items-center justify-between px-4 text-white text-xs font-bold pointer-events-none"
+          aria-hidden="true"
+        >
+          <span className={`inline-flex items-center gap-1.5 transition-opacity ${offsetX > 10 ? 'opacity-100' : 'opacity-0'}`}>
+            <Trash2 className="h-4 w-4" />
+            Dismiss
+          </span>
+          <span className={`inline-flex items-center gap-1.5 transition-opacity ${offsetX < -10 ? 'opacity-100' : 'opacity-0'}`}>
+            Dismiss
+            <Trash2 className="h-4 w-4" />
+          </span>
+        </div>
+      )}
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishSwipe}
+        onPointerCancel={finishSwipe}
+        onClickCapture={handleClickCapture}
+        style={{
+          transform: `translate3d(${offsetX}px, 0, 0)`,
+          opacity: dismissing ? 0 : Math.max(0.35, 1 - Math.abs(offsetX) / 260),
+          transition: dragging ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
+          willChange: dragging || dismissing ? 'transform, opacity' : 'auto',
+        }}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -115,6 +227,49 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       }
     } catch {
       // ignore
+    }
+  };
+
+  const handleDismissNotification = async (notif) => {
+    const notifId = notif?._id;
+    if (!notifId) return;
+    const prevList = notifications;
+    const nextList = prevList.filter((item) => item._id !== notifId);
+    setNotifications(nextList);
+    if (!notif.read) {
+      setUnreadCount?.((c) => Math.max(0, c - 1));
+    }
+    try {
+      const res = await apiClient.delete(`/api/notifications/${notifId}`);
+      if (!res?.success) {
+        setNotifications(prevList);
+        showToast(res?.error || 'Could not remove notification', 'error');
+      } else {
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+      }
+    } catch {
+      setNotifications(prevList);
+      showToast('Could not remove notification', 'error');
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (notifications.length === 0) return;
+    const prevList = notifications;
+    setNotifications([]);
+    setUnreadCount?.(0);
+    try {
+      const res = await apiClient.delete('/api/notifications');
+      if (!res?.success) {
+        setNotifications(prevList);
+        showToast(res?.error || 'Could not clear notifications', 'error');
+      } else {
+        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+        showToast('Notifications cleared');
+      }
+    } catch {
+      setNotifications(prevList);
+      showToast('Could not clear notifications', 'error');
     }
   };
 
@@ -491,6 +646,16 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                 <CheckCheck className="h-3.5 w-3.5" /> Mark read
               </button>
             )}
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                title="Clear all notifications"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Clear
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -745,8 +910,11 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
               const isBusy = !!busyIds[n._id];
 
               return (
-                <div
+                <SwipeableNotificationItem
                   key={n._id}
+                  onDismiss={() => handleDismissNotification(n)}
+                >
+                <div
                   onClick={() => handleClickNotification(n)}
                   role="button"
                   tabIndex={0}
@@ -756,12 +924,24 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                       handleClickNotification(n);
                     }
                   }}
-                  className={`w-full flex items-start gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                  className={`group relative w-full flex items-start gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                     isBirthday
                       ? 'border-[#F5C6D6] bg-gradient-to-br from-[#FFF9FB] via-[#FFF3F7] to-[#FCEBF2] hover:border-[#EC7CA8] dark:bg-rose-950/20 shadow-sm'
                       : `border-slate-100 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-700/50 ${!n.read ? 'bg-slate-50/90 dark:bg-slate-900/40' : 'bg-white dark:bg-slate-800'}`
                   }`}
                 >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDismissNotification(n);
+                    }}
+                    aria-label="Remove notification"
+                    title="Dismiss"
+                    className="hidden sm:flex opacity-0 group-hover:opacity-100 absolute top-2 right-2 w-5 h-5 rounded-full items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
                     isBirthday ? 'bg-white border border-[#F5C6D6] shadow-sm' : 'bg-slate-100 dark:bg-slate-700'
                   }`}>
@@ -915,6 +1095,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
                   </div>
                   {!n.read && <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0 mt-2" />}
                 </div>
+                </SwipeableNotificationItem>
               );
             })
           )}
