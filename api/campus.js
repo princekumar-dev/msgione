@@ -21,6 +21,7 @@ import { canViewPost } from './posts.js';
 import { clearUserSearchCache } from './users.js';
 
 const aidCache = new LRUCache({ max: 200, ttl: 1000 * 20 });
+const campusCache = new LRUCache({ max: 400, ttl: 1000 * 25 });
 
 const AID_CATEGORIES = ['project-prototype', 'tuition-fees', 'exam-fees', 'competition', 'certification', 'hardware', 'cloud', 'other'];
 const OPENING_TYPES = ['research-lab', 'capstone', 'project'];
@@ -29,6 +30,9 @@ const MAX_AID_AMOUNT = 1000000;
 
 export default async function campusHandler(req, res) {
   const path = req.path.replace(/\/+$/, '') || '/';
+  if (req.method !== 'GET') {
+    campusCache.clear();
+  }
 
   if (req.method === 'GET' && path === '/aid/faculty') return getAidFacultyList(req, res);
   if (req.method === 'GET' && path === '/aid') return getAidRequests(req, res);
@@ -113,12 +117,16 @@ async function sendNotifications(userIds, title, message, url) {
 
 async function getAidFacultyList(req, res) {
   try {
+    const cached = campusCache.get('aid:faculty');
+    if (cached) return res.json(cached);
     const faculty = await User.find({ role: 'faculty' })
       .select('name department designation profilePhoto')
       .sort({ name: 1 })
       .limit(100)
       .lean();
-    return res.json({ success: true, faculty });
+    const payload = { success: true, faculty };
+    campusCache.set('aid:faculty', payload);
+    return res.json(payload);
   } catch (error) {
     console.error('Faculty list load error:', error);
     return res.status(500).json({ success: false, error: 'Could not load faculty verifiers' });
@@ -496,6 +504,9 @@ async function getOpenings(req, res) {
     const department = cleanText(req.query?.department, 80);
     const batch = cleanText(req.query?.batch, 20);
     const skill = cleanText(req.query?.skill, 40);
+    const cacheKey = `openings:${req.user.role}:${req.user.id}:${department}:${batch}:${skill}`;
+    const cached = campusCache.get(cacheKey);
+    if (cached) return res.json(cached);
     if (department) filter.department = department;
     if (batch) filter.targetBatches = batch;
     if (skill) filter.requiredSkills = { $regex: skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
@@ -517,14 +528,16 @@ async function getOpenings(req, res) {
     ]);
     const counts = new Map(interestCounts.map((row) => [String(row._id), row.count]));
     const interestMap = new Map(myInterests.map((interest) => [String(interest.openingId), interest.status]));
-    return res.json({
+    const payload = {
       success: true,
       openings: openings.map((opening) => ({
         ...opening,
         interestCount: counts.get(String(opening._id)) || 0,
         myInterest: interestMap.get(String(opening._id)) || null,
       })),
-    });
+    };
+    campusCache.set(cacheKey, payload);
+    return res.json(payload);
   } catch (error) {
     console.error('Faculty opening load error:', error);
     return res.status(500).json({ success: false, error: 'Could not load faculty project openings' });
@@ -913,6 +926,9 @@ async function getMentorshipRequests(req, res) {
     if (!['student', 'faculty', 'alumni', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ success: false, error: 'You cannot view mentorship requests' });
     }
+    const cacheKey = `mentorship:requests:${req.user.role}:${req.user.id}`;
+    const cached = campusCache.get(cacheKey);
+    if (cached) return res.json(cached);
     const filter = ['alumni', 'faculty'].includes(req.user.role)
       ? { alumniId: req.user.id }
       : req.user.role === 'student'
@@ -924,7 +940,9 @@ async function getMentorshipRequests(req, res) {
       .populate('studentId', 'name department batch profilePhoto')
       .populate('alumniId', 'name role department designation profession company profilePhoto')
       .lean();
-    return res.json({ success: true, requests });
+    const payload = { success: true, requests };
+    campusCache.set(cacheKey, payload);
+    return res.json(payload);
   } catch (error) {
     console.error('Mentorship request load error:', error);
     return res.status(500).json({ success: false, error: 'Could not load mentorship requests' });
@@ -1293,6 +1311,9 @@ async function getRankedMentors(req, res) {
 
 async function getEndorsementRequests(req, res) {
   try {
+    const cacheKey = `endorsements:${req.user.role}:${req.user.id}`;
+    const cached = campusCache.get(cacheKey);
+    if (cached) return res.json(cached);
     let filter = {};
     if (req.user.role === 'student') {
       filter = { studentId: req.user.id };
@@ -1309,7 +1330,9 @@ async function getEndorsementRequests(req, res) {
       .populate('mentorId', 'name role department profession company profilePhoto')
       .lean();
 
-    return res.json({ success: true, requests });
+    const payload = { success: true, requests };
+    campusCache.set(cacheKey, payload);
+    return res.json(payload);
   } catch (error) {
     console.error('Endorsement requests load error:', error);
     return res.status(500).json({ success: false, error: 'Could not load endorsement requests' });

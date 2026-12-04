@@ -426,21 +426,26 @@ export default function Dashboard({ user }) {
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
-      className="max-w-7xl mx-auto space-y-5"
+      className="max-w-7xl mx-auto space-y-5 overscroll-y-contain"
     >
       {(pullDistance > 0 || refreshing) && (
         <div
           style={{
-            height: `${refreshing ? 52 : pullDistance}px`,
-            transition: pullStartRef.current?.pulling ? 'none' : 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            height: `${refreshing ? 56 : pullDistance}px`,
+            opacity: refreshing ? 1 : Math.min(1, pullDistance / 36),
+            transition: pullStartRef.current?.pulling ? 'none' : 'height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease',
           }}
           className="flex items-center justify-center overflow-hidden"
         >
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/95 dark:bg-slate-900/95 border border-[#DCE6E3] dark:border-slate-700 px-3.5 py-1.5 shadow-sm text-xs font-semibold text-[#387E89] dark:text-[#66C7C0]">
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-              style={!refreshing ? { transform: `rotate(${Math.round(pullDistance * 4)}deg)` } : undefined}
-            />
+          <div className="inline-flex items-center gap-2.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#CFE2DE] dark:border-slate-700 px-4 py-1.5 shadow-[0_6px_20px_rgba(56,126,137,0.16)] text-xs font-bold text-[#2D6D76] dark:text-[#8DD7CF]">
+            <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#387E89] via-[#66C7C0] to-[#E88B6B] p-[1.5px] flex items-center justify-center">
+              <span className="w-full h-full rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
+                <RefreshCw
+                  className={`h-3 w-3 text-[#387E89] dark:text-[#66C7C0] ${refreshing ? 'animate-spin' : ''}`}
+                  style={!refreshing ? { transform: `rotate(${Math.round(pullDistance * 4.5)}deg)` } : undefined}
+                />
+              </span>
+            </span>
             <span>
               {refreshing
                 ? 'Refreshing latest posts…'
@@ -690,24 +695,24 @@ export default function Dashboard({ user }) {
               {otherStories.length === 0 && (
                 <Link
                   to="/connections"
-                  className="group flex-1 min-w-[220px] flex items-center justify-between gap-3 rounded-2xl border border-[#DCEAE6] dark:border-slate-700/80 bg-gradient-to-r from-[#F4FAF8] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/80 px-3.5 py-2.5 shadow-[0_2px_10px_rgba(56,126,137,0.06)] hover:border-[#387E89]/50 hover:shadow-[0_6px_18px_rgba(56,126,137,0.12)] transition-all"
+                  className="group flex-1 min-w-[200px] flex items-center justify-between gap-2.5 rounded-2xl border border-[#DCEAE6] dark:border-slate-700/80 bg-gradient-to-r from-[#F4FAF8] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/80 px-3 py-2.5 shadow-[0_2px_10px_rgba(56,126,137,0.06)] hover:border-[#387E89]/50 hover:shadow-[0_6px_18px_rgba(56,126,137,0.12)] transition-all"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span className="p-[2px] rounded-full msgi-pulse-rim flex-shrink-0">
-                      <span className="w-9 h-9 rounded-full bg-white dark:bg-slate-900 text-[#387E89] dark:text-[#66C7C0] flex items-center justify-center">
+                      <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white dark:bg-slate-900 text-[#387E89] dark:text-[#66C7C0] flex items-center justify-center">
                         <Users className="h-4 w-4" />
                       </span>
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#26363A] dark:text-white truncate">
-                        Connect for 24h Pulses
+                      <p className="text-[11.5px] sm:text-xs font-bold text-[#26363A] dark:text-white leading-snug">
+                        Connect for Pulses
                       </p>
-                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        Updates from your connections appear here
+                      <p className="text-[10px] sm:text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug">
+                        See 24h updates from peers
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#387E89]/10 dark:bg-[#66C7C0]/15 text-[#2D6D76] dark:text-[#66C7C0] px-2.5 py-1 text-[10.5px] font-bold flex-shrink-0 group-hover:bg-[#387E89] group-hover:text-white transition-colors">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#387E89]/10 dark:bg-[#66C7C0]/15 text-[#2D6D76] dark:text-[#66C7C0] px-2.5 py-1 text-[10px] font-bold flex-shrink-0 group-hover:bg-[#387E89] group-hover:text-white transition-colors">
                     Discover
                     <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
