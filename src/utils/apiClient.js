@@ -20,6 +20,9 @@ export default {
   async del(path, options = {}) {
     return this.request(path, { ...options, method: 'DELETE' });
   },
+  async delete(path, options = {}) {
+    return this.del(path, options);
+  },
   async request(path, opts = {}) {
     const headers = { 'Content-Type': 'application/json', ...opts.headers };
     const token = getToken();

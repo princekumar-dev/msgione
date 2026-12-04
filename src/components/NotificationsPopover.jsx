@@ -90,8 +90,13 @@ function SwipeableNotificationItem({ children, onDismiss }) {
     if (Math.abs(offsetX) >= 88) {
       setDismissing(true);
       setOffsetX(offsetX > 0 ? 320 : -320);
-      setTimeout(() => {
-        onDismiss?.();
+      setTimeout(async () => {
+        const ok = await onDismiss?.();
+        if (ok === false) {
+          setDismissing(false);
+          setOffsetX(0);
+          swipedRef.current = false;
+        }
       }, 180);
     } else {
       setOffsetX(0);
@@ -232,7 +237,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
 
   const handleDismissNotification = async (notif) => {
     const notifId = notif?._id;
-    if (!notifId) return;
+    if (!notifId) return false;
     const prevList = notifications;
     const nextList = prevList.filter((item) => item._id !== notifId);
     setNotifications(nextList);
@@ -240,16 +245,20 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       setUnreadCount?.((c) => Math.max(0, c - 1));
     }
     try {
-      const res = await apiClient.delete(`/api/notifications/${notifId}`);
+      const res = await apiClient.del(`/api/notifications/${notifId}`);
       if (!res?.success) {
         setNotifications(prevList);
+        if (!notif.read) setUnreadCount?.((c) => c + 1);
         showToast(res?.error || 'Could not remove notification', 'error');
-      } else {
-        window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+        return false;
       }
+      window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
+      return true;
     } catch {
       setNotifications(prevList);
+      if (!notif.read) setUnreadCount?.((c) => c + 1);
       showToast('Could not remove notification', 'error');
+      return false;
     }
   };
 
@@ -259,9 +268,10 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
     setNotifications([]);
     setUnreadCount?.(0);
     try {
-      const res = await apiClient.delete('/api/notifications');
+      const res = await apiClient.del('/api/notifications');
       if (!res?.success) {
         setNotifications(prevList);
+        setUnreadCount?.(prevList.filter((item) => !item.read).length);
         showToast(res?.error || 'Could not clear notifications', 'error');
       } else {
         window.dispatchEvent(new CustomEvent('msgione:badgesUpdated'));
@@ -269,6 +279,7 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
       }
     } catch {
       setNotifications(prevList);
+      setUnreadCount?.(prevList.filter((item) => !item.read).length);
       showToast('Could not clear notifications', 'error');
     }
   };
