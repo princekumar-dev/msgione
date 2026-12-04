@@ -232,6 +232,13 @@ const AidRequestSchema = new mongoose.Schema({
   eligibilityCriteria: { type: String, trim: true, maxlength: 800, default: '' },
   timeline: { type: String, trim: true, maxlength: 120, default: '' },
   teamMembers: { type: String, trim: true, maxlength: 300, default: '' },
+  attachments: [
+    {
+      url: { type: String, default: '' },
+      fileName: { type: String, trim: true, maxlength: 160, default: '' },
+      type: { type: String, trim: true, maxlength: 20, default: 'image' },
+    },
+  ],
   assignedFacultyId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   amountNeeded: { type: Number, required: true, min: 1, max: 1000000 },
   committedAmount: { type: Number, default: 0, min: 0 },

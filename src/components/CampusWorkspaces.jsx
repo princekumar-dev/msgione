@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Award, BadgeCheck, BriefcaseBusiness, Coins, Handshake, HeartHandshake, MessageSquare, Plus, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, BriefcaseBusiness, Coins, FileText, Handshake, HeartHandshake, MessageSquare, Paperclip, Plus, RefreshCw, ShieldCheck, UploadCloud, Users, X } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import GlassPanel from './GlassPanel.jsx';
 import { MsgiSelect } from './MsgiSelect.jsx';
@@ -9,6 +9,7 @@ import { useToast } from './ToastContext.jsx';
 import StaffOpportunityModal from './StaffOpportunityModal.jsx';
 import MsgiSwipeButton from './MsgiSwipeButton.jsx';
 import MsgiSlidingTabs, { SmoothHeightContainer, useTabSlideDirection } from './MsgiSlidingTabs.jsx';
+import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js';
 import { getRoleColor, getRoleLabel } from '../utils/auth.js';
 
 const fieldClass = 'w-full rounded-xl border border-[#E5EAE7] bg-[#F7F8F5] px-3 py-2.5 text-sm text-[#26363A] placeholder:text-slate-400 focus:border-[#387E89] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#387E89]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800';
@@ -48,6 +49,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
     eligibilityCriteria: '',
     timeline: '',
     teamMembers: '',
+    attachments: [],
     assignedFacultyId: '',
   });
   const [endorseForm, setEndorseForm] = useState({ category: 'project', mentorRoleFilter: 'all', mentorId: '', title: '', description: '' });
@@ -204,10 +206,37 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
         eligibilityCriteria: '',
         timeline: '',
         teamMembers: '',
+        attachments: [],
         assignedFacultyId: '',
       });
       setAidStep(1);
       setAidModalOpen(false);
+    }
+  };
+
+  const handleAidAttachmentsSelected = async (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    for (const file of files) {
+      if (file.size > 4 * 1024 * 1024) {
+        showToast(`${file.name} is larger than 4 MB.`, 'error');
+        continue;
+      }
+      try {
+        const isImg = file.type.startsWith('image/');
+        const url = isImg
+          ? await compressImageFile(file, { maxWidth: 1080, maxHeight: 1080, quality: 0.78 })
+          : await readFileAsDataUrl(file);
+        setAidForm((prev) => ({
+          ...prev,
+          attachments: [
+            ...(prev.attachments || []),
+            { url, fileName: file.name, type: isImg ? 'image' : 'file' },
+          ].slice(0, 3),
+        }));
+      } catch {
+        showToast(`Could not read ${file.name}.`, 'error');
+      }
     }
   };
 
@@ -958,6 +987,34 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                         <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                           <span className="font-bold">Team:</span> {reqItem.teamMembers}
                         </p>
+                      )}
+                      {Array.isArray(reqItem.attachments) && reqItem.attachments.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {reqItem.attachments.map((att, idx) =>
+                            att.type === 'image' && att.url ? (
+                              <a
+                                key={idx}
+                                href={att.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="group relative block w-16 h-16 rounded-xl overflow-hidden border border-[#DCEAE7] dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                                title={att.fileName || 'Supporting image'}
+                              >
+                                <img src={att.url} alt={att.fileName || 'Proof'} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                              </a>
+                            ) : att.url ? (
+                              <a
+                                key={idx}
+                                href={att.url}
+                                download={att.fileName || 'supporting-document'}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCEAE7] dark:border-slate-700 bg-[#F8FBFA] dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-[#2D6D76] dark:text-[#8DD7CF] hover:bg-[#EAF3F2]"
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                <span className="max-w-[140px] truncate">{att.fileName || 'Document'}</span>
+                              </a>
+                            ) : null
+                          )}
+                        </div>
                       )}
                       {reqItem.verifiedBy && (
                         <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
@@ -1824,30 +1881,40 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
           </button>
         </div>
 
-        {/* Stepper Bar */}
-        <div className="grid grid-cols-3 gap-1.5 px-5 pt-3">
-          {[
-            { num: 1, label: '1. Basics' },
-            { num: 2, label: '2. Criteria' },
-            { num: 3, label: '3. Submit' },
-          ].map((s) => (
-            <button
-              key={s.num}
-              type="button"
-              onClick={() => {
-                if (s.num < aidStep) setAidStep(s.num);
+        {/* Gliding Stepper Bar */}
+        <div className="px-5 pt-3">
+          <div className="relative grid grid-cols-3 rounded-2xl bg-[#F3F6F5] dark:bg-slate-800/80 p-1 border border-[#E2EAE7] dark:border-slate-700">
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${(aidStep - 1) * 100}%, 0, 0)`,
+                transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
-              className={`rounded-lg py-1.5 text-[11px] font-bold transition-all ${
-                aidStep === s.num
-                  ? 'bg-[#387E89] text-white shadow-sm'
-                  : aidStep > s.num
-                    ? 'bg-[#EAF3F2] text-[#2D6D76] dark:bg-[#387E89]/20 dark:text-[#8DD7CF]'
-                    : 'bg-[#F7F8F5] text-slate-400 dark:bg-slate-800'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
+              className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-[#387E89] shadow-sm"
+            />
+            {[
+              { num: 1, label: '1. Basics' },
+              { num: 2, label: '2. Criteria' },
+              { num: 3, label: '3. Submit' },
+            ].map((s) => (
+              <button
+                key={s.num}
+                type="button"
+                onClick={() => {
+                  if (s.num < aidStep) setAidStep(s.num);
+                }}
+                className={`relative z-10 rounded-xl py-1.5 text-[11px] font-bold transition-colors ${
+                  aidStep === s.num
+                    ? 'text-white'
+                    : aidStep > s.num
+                      ? 'text-[#2D6D76] dark:text-[#8DD7CF]'
+                      : 'text-slate-400'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <form onSubmit={submitAidRequest} data-lenis-prevent className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-3.5">
@@ -1870,7 +1937,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                     { value: 'cloud', label: 'Cloud / API Credits' },
                     { value: 'other', label: 'Other Academic Need' },
                   ]}
-                  placeholder="Select funding type"
+                  placeholder="Select category"
                 />
               </div>
               <div>
@@ -1885,7 +1952,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                     label: f.name,
                     sublabel: [f.department, f.designation].filter(Boolean).join(' · '),
                   }))}
-                  placeholder="Choose faculty verifier (optional)"
+                  placeholder="Select faculty verifier (optional)"
                 />
               </div>
               <div>
@@ -1897,7 +1964,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                   maxLength={120}
                   value={aidForm.title}
                   onChange={(e) => setAidForm((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder="e.g. Autonomous Drone Project / Sem 6 Tuition Aid"
+                  placeholder="e.g. Autonomous Rover Prototype"
                   className={fieldClass}
                 />
               </div>
@@ -1944,19 +2011,19 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                   maxLength={240}
                   value={aidForm.purpose}
                   onChange={(e) => setAidForm((prev) => ({ ...prev, purpose: e.target.value }))}
-                  placeholder="e.g. Motor drivers & LiPo battery or Semester exam fee"
+                  placeholder="e.g. Motor drivers & LiPo battery"
                   className={fieldClass}
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Eligibility Criteria &amp; Necessary Details
+                  Eligibility &amp; Verification Criteria
                 </label>
                 <textarea
                   maxLength={800}
                   value={aidForm.eligibilityCriteria}
                   onChange={(e) => setAidForm((prev) => ({ ...prev, eligibilityCriteria: e.target.value }))}
-                  placeholder="GPA/attendance, fee receipt or bonafide status, project milestone or financial need criteria..."
+                  placeholder="CGPA, attendance, bonafide status, or milestone details..."
                   className={`${fieldClass} min-h-24`}
                 />
               </div>
@@ -1968,9 +2035,64 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                   maxLength={300}
                   value={aidForm.teamMembers}
                   onChange={(e) => setAidForm((prev) => ({ ...prev, teamMembers: e.target.value }))}
-                  placeholder="e.g. Arun (Hardware), Priya (ML Model)"
+                  placeholder="e.g. Arun (Hardware), Priya (ML)"
                   className={fieldClass}
                 />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Supporting Media / Proof (Optional · Max 3)
+                </label>
+                <label className="group flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#CFE2DE] dark:border-slate-700 bg-[#F7FBFA] dark:bg-slate-800/60 px-4 py-4 text-center cursor-pointer hover:border-[#387E89] hover:bg-[#EFF7F5] dark:hover:bg-slate-800 transition-colors">
+                  <span className="w-9 h-9 rounded-full bg-[#387E89]/10 text-[#387E89] dark:text-[#66C7C0] flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <UploadCloud className="h-4 w-4" />
+                  </span>
+                  <span className="text-xs font-bold text-[#26363A] dark:text-white">
+                    Tap to upload receipt, bonafide, or prototype photo
+                  </span>
+                  <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                    PNG, JPG, WebP or PDF · up to 4 MB each
+                  </span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*,.pdf"
+                    onChange={handleAidAttachmentsSelected}
+                    className="hidden"
+                  />
+                </label>
+                {(aidForm.attachments || []).length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {aidForm.attachments.map((att, idx) => (
+                      <div
+                        key={idx}
+                        className="relative flex items-center gap-2 rounded-xl border border-[#DCEAE7] dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 pr-7 text-[11px] shadow-sm"
+                      >
+                        {att.type === 'image' ? (
+                          <img src={att.url} alt={att.fileName} className="w-7 h-7 rounded-lg object-cover flex-shrink-0" />
+                        ) : (
+                          <Paperclip className="h-3.5 w-3.5 text-[#387E89] flex-shrink-0" />
+                        )}
+                        <span className="max-w-[120px] truncate font-semibold text-[#26363A] dark:text-slate-200">
+                          {att.fileName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAidForm((prev) => ({
+                              ...prev,
+                              attachments: prev.attachments.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          aria-label={`Remove ${att.fileName}`}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1986,20 +2108,46 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                   maxLength={1500}
                   value={aidForm.description}
                   onChange={(e) => setAidForm((prev) => ({ ...prev, description: e.target.value }))}
-                  placeholder="Full itemised cost breakdown, expected outcome, and how the funds will be utilized..."
+                  placeholder="Itemized cost breakdown, expected outcome, and utilization plan..."
                   className={`${fieldClass} min-h-28`}
                 />
               </div>
-              <div className="rounded-2xl bg-[#F4FAF9] dark:bg-slate-800/80 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-1.5 text-xs">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#387E89]">Review Summary</p>
-                <p className="font-bold text-[#26363A] dark:text-white">{aidForm.title || 'Untitled Request'}</p>
-                <p className="text-slate-600 dark:text-slate-300">
-                  Amount: <span className="font-bold text-[#2D6D76]">₹{Number(aidForm.amountNeeded || 0).toLocaleString('en-IN')}</span>
-                  {aidForm.timeline ? ` · Due: ${aidForm.timeline}` : ''}
-                </p>
-                <p className="text-slate-500 dark:text-slate-400">
-                  Verifier: {(data.facultyVerifiers || []).find((f) => f._id === aidForm.assignedFacultyId)?.name || 'Any department faculty'}
-                </p>
+              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/90 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-4 space-y-2 text-xs">
+                <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#E88B6B]" />
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#387E89]">Review Summary</p>
+                  <span className="rounded-full bg-[#EAF3F2] dark:bg-[#387E89]/20 px-2 py-0.5 text-[10px] font-bold uppercase text-[#2D6D76] dark:text-[#8DD7CF]">
+                    {aidForm.category.replace('-', ' ')}
+                  </span>
+                </div>
+                <p className="text-sm font-extrabold text-[#26363A] dark:text-white">{aidForm.title || 'Untitled Request'}</p>
+                {aidForm.purpose && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">{aidForm.purpose}</p>
+                )}
+                <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                  <div className="rounded-xl bg-white/80 dark:bg-slate-800/80 border border-[#E5EAE7] dark:border-slate-700 px-2.5 py-1.5">
+                    <span className="block text-[9.5px] font-bold uppercase text-slate-400">Amount</span>
+                    <span className="font-black text-[#2D6D76] dark:text-[#8DD7CF] tabular-nums">
+                      ₹{Number(aidForm.amountNeeded || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-white/80 dark:bg-slate-800/80 border border-[#E5EAE7] dark:border-slate-700 px-2.5 py-1.5">
+                    <span className="block text-[9.5px] font-bold uppercase text-slate-400">Timeline</span>
+                    <span className="font-bold text-[#26363A] dark:text-white truncate block">
+                      {aidForm.timeline || 'Flexible'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>
+                    Verifier: {(data.facultyVerifiers || []).find((f) => f._id === aidForm.assignedFacultyId)?.name || 'Department faculty'}
+                  </span>
+                  {(aidForm.attachments || []).length > 0 && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#2D6D76] dark:text-[#8DD7CF]">
+                      <Paperclip className="h-3 w-3" /> {aidForm.attachments.length} file{aidForm.attachments.length > 1 ? 's' : ''} attached
+                    </span>
+                  )}
+                </div>
               </div>
             </>
           )}

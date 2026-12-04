@@ -197,6 +197,14 @@ async function createAidRequest(req, res) {
     const eligibilityCriteria = cleanText(req.body?.eligibilityCriteria, 800);
     const timeline = cleanText(req.body?.timeline, 120);
     const teamMembers = cleanText(req.body?.teamMembers, 300);
+    const rawAttachments = Array.isArray(req.body?.attachments) ? req.body.attachments.slice(0, 3) : [];
+    const attachments = rawAttachments
+      .filter((item) => item && typeof item.url === 'string' && /^(data:(image|application\/pdf)|https?:\/\/)/i.test(item.url) && item.url.length <= 2_500_000)
+      .map((item) => ({
+        url: item.url,
+        fileName: cleanText(item.fileName, 160) || 'Supporting document',
+        type: item.type === 'file' ? 'file' : 'image',
+      }));
     const assignedFacultyId = isValidId(req.body?.assignedFacultyId) ? req.body.assignedFacultyId : null;
     const category = req.body?.category;
     const amountNeeded = Number(req.body?.amountNeeded);
@@ -222,6 +230,7 @@ async function createAidRequest(req, res) {
       eligibilityCriteria,
       timeline,
       teamMembers,
+      attachments,
       assignedFacultyId,
       amountNeeded,
     });
