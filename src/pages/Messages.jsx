@@ -81,6 +81,39 @@ function writeChatCache(userId, conversations, messagesByConv) {
   }
 }
 
+const isRenderableMediaUrl = (url) =>
+  typeof url === 'string' && /^(data:|https?:\/\/|blob:|\/)/i.test(url.trim());
+
+function ChatMediaImage({ src, alt, fileName, isMine }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed || !isRenderableMediaUrl(src)) {
+    return (
+      <div
+        className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs ${
+          isMine
+            ? 'bg-white/15 text-white/90 border border-white/20'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+        }`}
+      >
+        <Paperclip className="h-3.5 w-3.5 flex-shrink-0 opacity-80" />
+        <span className="truncate">{fileName || 'Attachment unavailable'}</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt || 'attachment'}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      className="rounded-xl max-h-60 w-full object-cover bg-black/10"
+    />
+  );
+}
+
 export default function Messages({ user }) {
   const { showToast } = useToast();
   const { id } = useParams();
@@ -1879,16 +1912,49 @@ export default function Messages({ user }) {
                               {m.media?.length > 0 && (
                                 <div className="space-y-1.5 mb-1.5">
                                   {m.media.map((item, mi) =>
-                                    !item.url ? (
+                                    !item?.url ? (
                                       <div
                                         key={mi}
                                         aria-label="Loading attachment"
                                         className="h-44 w-52 max-w-full rounded-xl msgi-shimmer border border-white/15"
                                       />
+                                    ) : !isRenderableMediaUrl(item.url) ? (
+                                      <div
+                                        key={mi}
+                                        className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs ${
+                                          isMine
+                                            ? 'bg-white/15 text-white/90 border border-white/20'
+                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                                        }`}
+                                      >
+                                        <Lock className="h-3.5 w-3.5 flex-shrink-0 opacity-80" />
+                                        <span className="truncate">{item.fileName ? `Encrypted: ${item.fileName}` : 'Encrypted attachment'}</span>
+                                      </div>
                                     ) : item.type === 'video' ? (
                                       <video key={mi} src={item.url} controls preload="metadata" className="rounded-xl max-h-60 w-full object-cover" />
+                                    ) : item.type === 'file' ? (
+                                      <a
+                                        key={mi}
+                                        href={item.url}
+                                        download={item.fileName || 'attachment'}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium transition-colors ${
+                                          isMine
+                                            ? 'bg-white/15 hover:bg-white/20 text-white border border-white/20'
+                                            : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                                        }`}
+                                      >
+                                        <Paperclip className="h-3.5 w-3.5 flex-shrink-0" />
+                                        <span className="truncate">{item.fileName || 'Download attachment'}</span>
+                                      </a>
                                     ) : (
-                                      <img key={mi} src={item.url} alt="attachment" loading="lazy" decoding="async" className="rounded-xl max-h-60 w-full object-cover bg-black/10" />
+                                      <ChatMediaImage
+                                        key={mi}
+                                        src={item.url}
+                                        alt={item.fileName || 'attachment'}
+                                        fileName={item.fileName}
+                                        isMine={isMine}
+                                      />
                                     )
                                   )}
                                 </div>
