@@ -1067,13 +1067,13 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                         )}
 
                         {role === 'alumni' && (
-                          <div className="w-full space-y-2.5">
+                          <div className="w-full space-y-3">
                             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                               <button
                                 type="button"
                                 disabled={saving === `aid-chat-${reqItem._id}`}
                                 onClick={() => startAidChat(reqItem._id, reqItem.studentId?._id)}
-                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#387E89] bg-white px-2.5 py-2 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#2F6A73] hover:bg-[#EAF3F2] transition-colors"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-3 py-2 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#2D6D76] hover:bg-[#EAF3F2] transition-colors"
                               >
                                 <MessageSquare className="h-3.5 w-3.5 flex-shrink-0" />
                                 <span className="truncate">Chat Student</span>
@@ -1083,41 +1083,104 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                                   type="button"
                                   disabled={saving === `aid-chat-${reqItem._id}`}
                                   onClick={() => startAidChat(reqItem._id, reqItem.verifiedBy._id)}
-                                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DCE6E3] bg-[#F7F8F5] px-2.5 py-2 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#26363A] hover:bg-[#EAF3F2] transition-colors"
+                                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DCE6E3] bg-white px-3 py-2 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#26363A] hover:bg-[#F7F8F5] transition-colors"
                                 >
-                                  <MessageSquare className="h-3.5 w-3.5 flex-shrink-0" />
+                                  <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-[#E88B6B]" />
                                   <span className="truncate">Chat Faculty</span>
                                 </button>
                               )}
                             </div>
-                            {!reqItem.myPledge && !reqItem.isFullyPledged && (
-                              <div className="rounded-xl bg-[#F7F9F8] dark:bg-slate-800/60 border border-[#E5EAE7] dark:border-slate-700 p-2.5 grid gap-2 sm:grid-cols-[150px_120px_1fr_auto] sm:items-center">
-                                <MsgiSelect
-                                  value={pledgeForm.kind}
-                                  onChange={(val) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, kind: val } }))}
-                                  options={[
-                                    { value: 'cash', label: 'Cash Pledge' },
-                                    { value: 'direct-payment', label: 'Direct Fee Pay' },
-                                    { value: 'voucher', label: 'Grant / Voucher' },
-                                  ]}
-                                />
-                                {pledgeForm.kind === 'cash' && (
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    max={reqItem.remainingAmount || reqItem.amountNeeded}
-                                    value={pledgeForm.amount}
-                                    onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, amount: e.target.value } }))}
-                                    placeholder="Amount (₹)"
-                                    className={fieldClass}
-                                  />
-                                )}
+
+                            {reqItem.myPledge ? (
+                              <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
+                                <span className="inline-flex items-center gap-1.5 font-bold">
+                                  <BadgeCheck className="h-4 w-4 text-emerald-600" /> You pledged support for this request
+                                </span>
+                              </div>
+                            ) : !reqItem.isFullyPledged && (
+                              <div className="rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-2.5 shadow-sm">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#2D6D76] dark:text-[#8DD7CF]">
+                                    Sponsor Support
+                                  </span>
+                                  {pledgeForm.kind === 'cash' && (reqItem.remainingAmount || reqItem.amountNeeded) > 0 && (
+                                    <div className="flex items-center gap-1">
+                                      {[
+                                        { label: '25%', pctVal: 0.25 },
+                                        { label: '50%', pctVal: 0.5 },
+                                        { label: 'Full', pctVal: 1 },
+                                      ].map((preset) => {
+                                        const rem = Number(reqItem.remainingAmount || reqItem.amountNeeded || 0);
+                                        const amt = Math.max(1, Math.round(rem * preset.pctVal));
+                                        const isChosen = Number(pledgeForm.amount) === amt;
+                                        return (
+                                          <button
+                                            key={preset.label}
+                                            type="button"
+                                            onClick={() =>
+                                              setPledgeForms((prev) => ({
+                                                ...prev,
+                                                [reqItem._id]: { ...pledgeForm, amount: amt },
+                                              }))
+                                            }
+                                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold border transition-colors ${
+                                              isChosen
+                                                ? 'bg-[#387E89] text-white border-[#387E89]'
+                                                : 'bg-white dark:bg-slate-800 text-[#2D6D76] dark:text-slate-300 border-[#DCEAE7] dark:border-slate-700 hover:border-[#387E89]'
+                                            }`}
+                                          >
+                                            {preset.label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className={`grid gap-2 ${pledgeForm.kind === 'cash' ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                                      Support Type
+                                    </label>
+                                    <MsgiSelect
+                                      value={pledgeForm.kind}
+                                      onChange={(val) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, kind: val } }))}
+                                      options={[
+                                        { value: 'cash', label: 'Cash Pledge' },
+                                        { value: 'direct-payment', label: 'Direct Fee Pay' },
+                                        { value: 'voucher', label: 'Grant / Voucher' },
+                                      ]}
+                                    />
+                                  </div>
+                                  {pledgeForm.kind === 'cash' && (
+                                    <div>
+                                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                                        Amount (₹)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        max={reqItem.remainingAmount || reqItem.amountNeeded}
+                                        value={pledgeForm.amount}
+                                        onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, amount: e.target.value } }))}
+                                        placeholder="Enter amount (₹)"
+                                        className={fieldClass}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+
                                 <input
                                   value={pledgeForm.message}
                                   onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, message: e.target.value } }))}
-                                  placeholder="Note for student & faculty..."
-                                  className={`${fieldClass} ${pledgeForm.kind !== 'cash' ? 'sm:col-span-2' : ''}`}
+                                  placeholder={
+                                    pledgeForm.kind === 'cash'
+                                      ? 'Optional note for student & faculty...'
+                                      : 'Describe your direct fee payment or voucher offer...'
+                                  }
+                                  className={fieldClass}
                                 />
+
                                 <MsgiSwipeButton
                                   onConfirm={() => submitPledge(reqItem)}
                                   label="Slide to Sponsor & Chat"
@@ -1126,7 +1189,6 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                                   loading={saving === `pledge-${reqItem._id}`}
                                   icon={Coins}
                                   variant="sponsor"
-                                  className="sm:col-span-full"
                                 />
                               </div>
                             )}
@@ -1138,18 +1200,23 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                             type="button"
                             disabled={saving === `aid-chat-${reqItem._id}`}
                             onClick={() => startAidChat(reqItem._id, reqItem.verifiedBy?._id || reqItem.assignedFacultyId?._id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#387E89] bg-white px-3 py-1.5 text-xs font-bold text-[#2F6A73] hover:bg-[#EAF3F2] transition-colors"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-3.5 py-2 text-xs font-bold text-[#2D6D76] hover:bg-[#EAF3F2] transition-colors"
                           >
                             <MessageSquare className="h-3.5 w-3.5" /> Chat with Faculty Verifier
                           </button>
                         )}
                       </div>
 
-                      {!reqItem.feedbackSubmittedAt && reqItem.status === 'verified' && (
-                        <div className="mt-3 rounded-xl bg-[#F7F9F8] dark:bg-slate-800/70 border border-[#DCE5E1] dark:border-slate-700 p-2.5 space-y-2">
-                          <p className="text-[11px] font-semibold text-[#26363A] dark:text-slate-200">
-                            Post-chat feedback (Faculty &amp; Alumni coordination)
-                          </p>
+                      {role === 'student' && !reqItem.feedbackSubmittedAt && reqItem.status === 'verified' && (
+                        <div className="mt-3 rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#2D6D76] dark:text-[#8DD7CF]">
+                              Post-Chat Feedback
+                            </p>
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              Faculty &amp; Alumni coordination
+                            </span>
+                          </div>
                           <div className="flex flex-wrap gap-1.5">
                             {['Clear Details', 'Helpful Guidance', 'Fast Verification', 'Smooth Support'].map((sig) => {
                               const active = selectedAidSignals.includes(sig);
@@ -1158,8 +1225,10 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                                   key={sig}
                                   type="button"
                                   onClick={() => toggleFeedbackSignal(`aid-${reqItem._id}`, sig)}
-                                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold border transition-colors ${
-                                    active ? 'bg-[#387E89] text-white border-[#387E89]' : 'bg-white text-[#4B6165] border-[#DCE5E1]'
+                                  className={`rounded-full px-3 py-1 text-[10.5px] font-bold border transition-all ${
+                                    active
+                                      ? 'bg-[#387E89] text-white border-[#387E89] shadow-sm scale-[1.02]'
+                                      : 'bg-white dark:bg-slate-800 text-[#4B6165] dark:text-slate-300 border-[#DCE5E1] dark:border-slate-700 hover:border-[#66C7C0]'
                                   }`}
                                 >
                                   {sig}
@@ -1171,14 +1240,14 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                             <input
                               value={feedbackNotes[`aid-${reqItem._id}`] || ''}
                               onChange={(e) => setFeedbackNotes((prev) => ({ ...prev, [`aid-${reqItem._id}`]: e.target.value }))}
-                              placeholder="Optional feedback note after chat..."
-                              className={`${fieldClass} py-1.5 text-xs`}
+                              placeholder="Optional note on verification & support..."
+                              className={`${fieldClass} py-2 text-xs`}
                             />
                             <button
                               type="button"
                               disabled={saving === `aid-feedback-${reqItem._id}`}
                               onClick={() => submitAidFeedback(reqItem._id)}
-                              className={`${buttonClass} py-1.5 whitespace-nowrap`}
+                              className={`${buttonClass} px-4 py-2 whitespace-nowrap`}
                             >
                               Send
                             </button>
