@@ -5,12 +5,20 @@ import { fetchUserMediaProfiles, toAvatarUrl } from './mediaHelper.js';
 
 const badgeCache = new LRUCache({ max: 500, ttl: 12 * 1000 });
 const conversationsCache = new LRUCache({ max: 400, ttl: 15 * 1000 });
+const messagesCache = new LRUCache({ max: 120, ttl: 10 * 1000 });
 const birthdayCountCache = new LRUCache({ max: 10, ttl: 5 * 60 * 1000 });
 const convParticipantsCache = new LRUCache({ max: 500, ttl: 5 * 60 * 1000 });
 const chatClients = new Map(); // userId -> Set<res>
 
 function invalidateConversationsCache(userIds = []) {
   userIds.forEach((uid) => conversationsCache.delete(String(uid)));
+}
+
+function invalidateConversationMessagesCache(conversationId) {
+  const marker = `:${conversationId}:`;
+  for (const key of messagesCache.keys()) {
+    if (key.includes(marker)) messagesCache.delete(key);
+  }
 }
 
 function emitChatEvent(userIds, eventName, payload) {
@@ -303,6 +311,14 @@ async function getMessages(req, res) {
     }
 
     const shouldMarkRead = !before && parsedSkip === 0;
+    const msgCacheKey = `${req.user.id}:${conversationId}:${parsedLimit}`;
+    if (shouldMarkRead) {
+      const cachedPayload = messagesCache.get(msgCacheKey);
+      if (cachedPayload) {
+        return res.json(cachedPayload);
+      }
+    }
+
     const [rawMessages, readResult] = await Promise.all([
       Message.find(msgQuery)
         .sort({ createdAt: -1 })
@@ -339,13 +355,17 @@ async function getMessages(req, res) {
       senderPhoto: toAvatarUrl(message.senderId, message.senderPhoto, message.createdAt),
     }));
     const ordered = sanitizedMessages.reverse();
-    return res.json({
+    const payload = {
       success: true,
       messages: ordered,
       count: ordered.length,
       hasMore,
       nextBefore: ordered[0]?.createdAt || null,
-    });
+    };
+    if (shouldMarkRead) {
+      messagesCache.set(msgCacheKey, payload);
+    }
+    return res.json(payload);
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Failed to load messages' });
   }
@@ -392,6 +412,7 @@ async function sendMessage(req, res) {
     badgeCache.delete(req.user.id);
     otherParticipants.forEach((pid) => badgeCache.delete(String(pid)));
     invalidateConversationsCache(conversation.participants);
+    invalidateConversationMessagesCache(conversationId);
 
     res.status(201).json({ success: true, message });
     emitChatEvent(otherParticipants, 'new_message', { conversationId, message });
@@ -489,6 +510,7 @@ async function editMessage(req, res) {
     const conv = await Conversation.findById(msg.conversationId).select('participants').lean();
     if (conv?.participants) {
       invalidateConversationsCache(conv.participants);
+      invalidateConversationMessagesCache(String(msg.conversationId));
       emitChatEvent(conv.participants, 'message_updated', {
         conversationId: String(msg.conversationId),
         messageId: String(msg._id),
@@ -527,6 +549,7 @@ async function deleteMessage(req, res) {
     }
     if (conv?.participants) {
       invalidateConversationsCache(conv.participants);
+      invalidateConversationMessagesCache(String(msg.conversationId));
       emitChatEvent(conv.participants, 'message_updated', {
         conversationId: String(msg.conversationId),
         messageId: String(msg._id),

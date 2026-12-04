@@ -98,6 +98,7 @@ export default function Messages({ user }) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const messagesByConvRef = useRef(initialCache.messagesByConv);
   const prefetchedConvsRef = useRef(new Set());
+  const decryptedMediaCacheRef = useRef(new Map());
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [brokenAvatars, setBrokenAvatars] = useState({});
@@ -287,11 +288,26 @@ export default function Messages({ user }) {
         const participants = convObj?.participants || convObj?.partners?.map((p) => p._id) || [currentUserId];
         const e2eeOpts = getE2eeOpts(convObj);
         const decrypted = await Promise.all(
-          (res.messages || []).map(async (m) => ({
-            ...m,
-            text: m.text ? await decryptText(m.text, convId, participants, e2eeOpts) : m.text,
-            media: m.media?.length ? await decryptMediaList(m.media, convId, participants, e2eeOpts) : m.media,
-          }))
+          (res.messages || []).map(async (m) => {
+            const msgId = String(m._id || '');
+            let resolvedMedia = m.media;
+            if (m.media?.length) {
+              const cachedMedia = msgId ? decryptedMediaCacheRef.current.get(msgId) : null;
+              if (cachedMedia) {
+                resolvedMedia = cachedMedia;
+              } else {
+                resolvedMedia = await decryptMediaList(m.media, convId, participants, e2eeOpts);
+                if (msgId && resolvedMedia?.some((item) => item?.url)) {
+                  decryptedMediaCacheRef.current.set(msgId, resolvedMedia);
+                }
+              }
+            }
+            return {
+              ...m,
+              text: m.text ? await decryptText(m.text, convId, participants, e2eeOpts) : m.text,
+              media: resolvedMedia,
+            };
+          })
         );
 
         setHasMoreByConv((prev) => ({ ...prev, [convId]: Boolean(res.hasMore) }));
@@ -689,7 +705,7 @@ export default function Messages({ user }) {
       try {
         const type = f.type.startsWith('video/') ? 'video' : f.type.startsWith('image/') ? 'image' : 'file';
         const url = type === 'image'
-          ? await compressImageFile(f, { maxWidth: 1440, maxHeight: 1440, quality: 0.8 })
+          ? await compressImageFile(f, { maxWidth: 1080, maxHeight: 1080, quality: 0.76 })
           : await readFileAsDataUrl(f);
         setMedia((prev) => [...prev, { url, type, fileName: f.name }].slice(0, 4));
       } catch {
@@ -1863,10 +1879,16 @@ export default function Messages({ user }) {
                               {m.media?.length > 0 && (
                                 <div className="space-y-1.5 mb-1.5">
                                   {m.media.map((item, mi) =>
-                                    item.type === 'video' ? (
-                                      <video key={mi} src={item.url} controls className="rounded-xl max-h-60 w-full object-cover" />
+                                    !item.url ? (
+                                      <div
+                                        key={mi}
+                                        aria-label="Loading attachment"
+                                        className="h-44 w-52 max-w-full rounded-xl msgi-shimmer border border-white/15"
+                                      />
+                                    ) : item.type === 'video' ? (
+                                      <video key={mi} src={item.url} controls preload="metadata" className="rounded-xl max-h-60 w-full object-cover" />
                                     ) : (
-                                      <img key={mi} src={item.url} alt="attachment" loading="lazy" decoding="async" className="rounded-xl max-h-60 w-full object-cover" />
+                                      <img key={mi} src={item.url} alt="attachment" loading="lazy" decoding="async" className="rounded-xl max-h-60 w-full object-cover bg-black/10" />
                                     )
                                   )}
                                 </div>

@@ -5,7 +5,7 @@ import { Bell, CheckCheck, X, MessageSquare, UserPlus, Heart, Cake, Check, Ban, 
 import apiClient from '../utils/apiClient.js';
 import { useToast } from './ToastContext.jsx';
 import { MsgiLoader } from './MsgiLoader.jsx';
-import MsgiSlidingTabs, { SmoothHeightContainer, useTabSlideDirection } from './MsgiSlidingTabs.jsx';
+import MsgiSlidingTabs, { useTabSlideDirection } from './MsgiSlidingTabs.jsx';
 import { getRoleLabel, getRoleColor } from '../utils/auth.js';
 
 function renderHighlightedMessage(text, isBirthday) {
@@ -534,14 +534,13 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
         {/* Scrollable List */}
         <div
           data-lenis-prevent
-          className={`flex-1 min-h-[240px] overflow-y-auto overscroll-contain ${
+          className={`flex-1 h-[min(58dvh,440px)] overflow-y-auto overflow-x-hidden overscroll-contain ${
             filter === 'birthdays'
               ? 'bg-gradient-to-b from-[#FFFDFD] via-[#FFF8FA] to-[#FDF2F6] dark:from-slate-900 dark:to-slate-900'
               : ''
           }`}
         >
-          <SmoothHeightContainer>
-          <div key={filter} className={`p-3 ${filter === 'birthdays' ? 'space-y-3.5' : 'space-y-2.5'} ${filterSlideClass}`}>
+          <div key={filter} className={`p-3 will-change-transform ${filter === 'birthdays' ? 'space-y-3.5' : 'space-y-2.5'} ${filterSlideClass}`}>
           {loading ? (
             <MsgiLoader label="Loading notifications…" size="sm" />
           ) : filter === 'birthdays' ? (
@@ -920,7 +919,6 @@ export default function NotificationsPopover({ isOpen, onClose, anchorTop = 92, 
             })
           )}
           </div>
-          </SmoothHeightContainer>
         </div>
       </div>
     </div>,
