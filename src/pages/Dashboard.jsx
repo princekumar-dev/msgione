@@ -686,6 +686,25 @@ export default function Dashboard({ user }) {
                   </button>
                 );
               })}
+
+              {otherStories.length === 0 && (
+                <Link
+                  to="/connections"
+                  className="flex items-center gap-2.5 rounded-2xl border border-dashed border-[#CFE2DE] dark:border-slate-700 bg-[#F7FBFA] dark:bg-slate-800/60 px-3.5 py-2.5 text-left hover:border-[#387E89] transition-colors flex-shrink-0"
+                >
+                  <div className="w-8 h-8 rounded-full bg-[#387E89]/10 text-[#387E89] dark:text-[#66C7C0] flex items-center justify-center flex-shrink-0">
+                    <Users className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#26363A] dark:text-white leading-tight">
+                      Connect for 24h Pulses
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                      Pulses from your connections appear here
+                    </p>
+                  </div>
+                </Link>
+              )}
             </div>
           </GlassPanel>
 

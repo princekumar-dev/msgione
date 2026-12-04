@@ -198,9 +198,18 @@ export default function Signup() {
 
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Join as</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {ROLES.map(r => {
-                    const { color, icon: Icon } = roleConfig[r.id];
+                <div className="relative grid grid-cols-3 rounded-2xl bg-[#F3F6F5] p-1 border border-[#E2EAE7] shadow-inner">
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      transform: `translate3d(${Math.max(0, ROLES.findIndex((r) => r.id === form.role)) * 100}%, 0, 0)`,
+                      transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                    className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-[#387E89] shadow-[0_4px_14px_rgba(56,126,137,0.28)]"
+                  />
+                  {ROLES.map((r) => {
+                    const Icon = r.icon;
+                    const isSelected = form.role === r.id;
                     return (
                       <button
                         key={r.id}
@@ -213,9 +222,13 @@ export default function Signup() {
                             batch: r.id === 'faculty' || r.id === 'admin' ? '' : prev.batch,
                           }))
                         }
-                        className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl text-sm font-semibold border transition-all duration-200 ${form.role === r.id ? 'bg-[#387E89] text-white border-[#387E89] shadow-premium' : `${color} hover:bg-[#F1F8F6] hover:border-[#66C7C0] border`}`}
+                        className={`relative z-10 flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors duration-200 ${
+                          isSelected
+                            ? 'text-white'
+                            : 'text-[#26363A]/75 hover:text-[#26363A]'
+                        }`}
                       >
-                        <Icon className="h-4 w-4" />
+                        <Icon className="h-4 w-4 flex-shrink-0" />
                         <span>{r.label}</span>
                       </button>
                     );
