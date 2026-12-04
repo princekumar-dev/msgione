@@ -433,14 +433,14 @@ export default function PostCard({ post, currentUser, highlightQuery = '' }) {
           {post.media.map((m, i) => (
             <div
               key={i}
-              className={`relative rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70 ${post.media.length === 1 ? 'max-h-[480px]' : 'aspect-square'
+              className={`relative rounded-2xl overflow-hidden bg-slate-100/90 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70 ${post.media.length === 1 ? 'flex items-center justify-center' : 'aspect-square'
                 }`}
             >
               {m.type === 'video' ? (
-                <div className="relative w-full h-full">
+                <div className="relative w-full h-full flex items-center justify-center">
                   <video
                     src={m.url}
-                    className="w-full h-full max-h-[480px] object-cover"
+                    className={post.media.length === 1 ? 'w-full h-auto max-h-[540px] object-contain' : 'w-full h-full object-cover'}
                     autoPlay
                     muted={isMuted}
                     loop
@@ -469,7 +469,11 @@ export default function PostCard({ post, currentUser, highlightQuery = '' }) {
                   loading="lazy"
                   decoding="async"
                   onClick={() => setLightboxUrl(m.url)}
-                  className="w-full h-full max-h-[480px] object-cover cursor-pointer hover:scale-[1.01] transition-transform"
+                  className={`${
+                    post.media.length === 1
+                      ? 'w-full h-auto max-h-[540px] object-contain'
+                      : 'w-full h-full object-cover'
+                  } cursor-pointer hover:scale-[1.01] transition-transform`}
                   alt="Post media"
                 />
               )}

@@ -23,6 +23,7 @@ import {
   Trash2,
   Reply,
   Copy,
+  Coins,
 } from 'lucide-react';
 import apiClient from '../utils/apiClient.js';
 import { compressImageFile, readFileAsDataUrl } from '../utils/imageCompress.js';
@@ -1058,9 +1059,16 @@ export default function Messages({ user }) {
 
   const filteredConversations = conversations.filter((c) => {
     const p = c.partners?.[0];
-    const name = (p?.name || c.groupName || '').toLowerCase();
-    const matchesSearch = !searchQuery.trim() || name.includes(searchQuery.toLowerCase());
-    const matchesRole = roleFilter === 'all' || p?.role === roleFilter;
+    const displayName = c.isGroup
+      ? `${c.groupName || ''} ${(c.partners || []).map((partner) => partner.name).join(' ')}`
+      : p?.name || '';
+    const matchesSearch = !searchQuery.trim() || displayName.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesRole =
+      roleFilter === 'all'
+        ? true
+        : roleFilter === 'funding'
+          ? Boolean(c.aidRequestId)
+          : !c.isGroup && p?.role === roleFilter;
     return matchesSearch && matchesRole;
   });
 
@@ -1175,18 +1183,19 @@ export default function Messages({ user }) {
               />
             </div>
 
-            {/* Role Filter Pills */}
+            {/* Role & Channel Filter Pills */}
             <MsgiSlidingTabs
               activeKey={roleFilter}
               onChange={setRoleFilter}
-              containerClassName="grid grid-cols-4 items-center gap-1 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 p-1"
-              buttonClassName="py-1 text-[11px] font-semibold"
+              containerClassName="grid grid-cols-5 items-center gap-0.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 p-1"
+              buttonClassName="py-1 text-[10.5px] font-semibold"
               inactiveTextClassName="text-slate-500 hover:text-[#387E89] dark:hover:text-white"
               tabs={[
                 { id: 'all', label: 'All' },
                 { id: 'student', label: 'Students' },
                 { id: 'faculty', label: 'Faculty' },
                 { id: 'alumni', label: 'Alumni' },
+                { id: 'funding', label: 'Funding' },
               ].map((t) => ({ id: t.id, content: t.label }))}
             />
           </div>
@@ -1364,7 +1373,17 @@ export default function Messages({ user }) {
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                         }`}
                     >
-                      {p?.profilePhoto && !brokenAvatars[p._id] ? (
+                      {conv.isGroup ? (
+                        <div
+                          className={`w-11 h-11 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-sm ${
+                            conv.aidRequestId
+                              ? 'bg-gradient-to-br from-[#387E89] via-[#48B0A8] to-[#E88B6B]'
+                              : 'royal-gradient'
+                          }`}
+                        >
+                          {conv.aidRequestId ? <Coins className="h-5 w-5" /> : <Users className="h-5 w-5" />}
+                        </div>
+                      ) : p?.profilePhoto && !brokenAvatars[p._id] ? (
                         <img
                           src={p.profilePhoto}
                           alt={p.name}
@@ -1387,7 +1406,7 @@ export default function Messages({ user }) {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {p?.name || conv.groupName || 'Campus Chat'}
+                            {conv.isGroup ? conv.groupName || 'Campus Group' : p?.name || 'Campus Chat'}
                           </p>
                           <span className="text-[10px] text-slate-400 flex-shrink-0">
                             {formatTime(conv.lastMessageAt)}
@@ -1422,11 +1441,19 @@ export default function Messages({ user }) {
                                 {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
                               </span>
                             )}
-                            {p?.role && (
+                            {conv.aidRequestId ? (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border flex-shrink-0 bg-[#FFF4EF] text-[#B85B38] border-[#F4CBB9] dark:bg-[#E88B6B]/20 dark:text-[#F7B9A3] dark:border-[#E88B6B]/40">
+                                Funding
+                              </span>
+                            ) : conv.isGroup ? (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border flex-shrink-0 bg-[#EAF3F2] text-[#2D6D76] border-[#BBE2DC] dark:bg-[#387E89]/20 dark:text-[#8DD7CF] dark:border-[#387E89]/40">
+                                Group
+                              </span>
+                            ) : p?.role ? (
                               <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border flex-shrink-0 ${getRoleColor(p.role)}`}>
                                 {getRoleLabel(p.role)}
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </div>
                       </div>
@@ -1569,23 +1596,48 @@ export default function Messages({ user }) {
                       </div>
                     </Link>
                   ) : (
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full royal-gradient text-white font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-sm">
-                        {getInitials(activeConvObj.groupName)}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {activeConvObj.groupName}
-                          </h2>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 flex-shrink-0">
-                            Group · {(activeConvObj.participants?.length || 1)} members
-                          </span>
+                    <div className="flex items-center justify-between gap-2.5 sm:gap-3 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <div
+                          className={`w-10 h-10 rounded-full text-white font-bold text-xs flex items-center justify-center flex-shrink-0 shadow-sm ${
+                            activeConvObj.aidRequestId
+                              ? 'bg-gradient-to-br from-[#387E89] via-[#48B0A8] to-[#E88B6B]'
+                              : 'royal-gradient'
+                          }`}
+                        >
+                          {activeConvObj.aidRequestId ? <Coins className="h-4.5 w-4.5" /> : getInitials(activeConvObj.groupName)}
                         </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
-                          MSGI ONE Collaboration Channel
-                        </p>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {activeConvObj.groupName}
+                            </h2>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex-shrink-0 ${
+                                activeConvObj.aidRequestId
+                                  ? 'bg-[#FFF4EF] text-[#B85B38] border-[#F4CBB9] dark:bg-[#E88B6B]/20 dark:text-[#F7B9A3] dark:border-[#E88B6B]/40'
+                                  : 'bg-[#EAF3F2] text-[#2D6D76] border-[#BBE2DC] dark:bg-[#387E89]/20 dark:text-[#8DD7CF] dark:border-[#387E89]/40'
+                              }`}
+                            >
+                              {activeConvObj.aidRequestId ? 'Funding · ' : 'Group · '}
+                              {(activeConvObj.participants?.length || (activeConvObj.partners?.length || 0) + 1)} members
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                            {activeConvObj.aidRequestId && activeConvObj.partners?.length
+                              ? `Student, Faculty & Alumni · ${activeConvObj.partners.map((pt) => pt.name).join(', ')}`
+                              : 'MSGI ONE Collaboration Channel'}
+                          </p>
+                        </div>
                       </div>
+                      {activeConvObj.aidRequestId && (
+                        <Link
+                          to="/launchpad?tab=funding"
+                          className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-[#387E89]/35 bg-[#F4FAF9] px-2.5 py-1.5 text-[11px] font-bold text-[#2D6D76] hover:bg-[#EAF3F2] flex-shrink-0 transition-colors"
+                        >
+                          <ExternalLink className="h-3 w-3" /> Funding Hub
+                        </Link>
+                      )}
                     </div>
                   )}
                 </div>

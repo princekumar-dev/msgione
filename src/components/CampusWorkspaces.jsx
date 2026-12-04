@@ -72,6 +72,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
   const modalTabSlideClass = useTabSlideDirection(modalTab, ['funding', 'mentorship', 'projects']);
   const [aidModalOpen, setAidModalOpen] = useState(false);
   const [aidStep, setAidStep] = useState(1);
+  const [selectedAidId, setSelectedAidId] = useState(null);
   const [endorseModalOpen, setEndorseModalOpen] = useState(false);
   const [endorseStep, setEndorseStep] = useState(1);
   const [bookingMentor, setBookingMentor] = useState(null);
@@ -883,13 +884,15 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                   ];
 
                   return (
-                    <article
+                    <button
                       key={reqItem._id}
-                      className={`${panelClass} relative overflow-hidden pt-5 shadow-[0_8px_26px_rgba(38,54,58,0.06)] border-[#DCEAE6] dark:border-slate-700/80`}
+                      type="button"
+                      onClick={() => setSelectedAidId(reqItem._id)}
+                      className={`${panelClass} w-full text-left relative overflow-hidden pt-4 shadow-[0_6px_22px_rgba(38,54,58,0.05)] border-[#DCEAE6] dark:border-slate-700/80 hover:border-[#387E89]/60 hover:shadow-[0_10px_26px_rgba(56,126,137,0.12)] transition-all group`}
                     >
                       <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#E88B6B]" />
                       <div className="flex flex-wrap items-start justify-between gap-2.5">
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="rounded-full bg-[#EAF3F2] dark:bg-[#387E89]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#2D6D76] dark:text-[#8DD7CF]">
                               {reqItem.category.replace('-', ' ')}
@@ -910,13 +913,15 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                               </span>
                             )}
                           </div>
-                          <h4 className="mt-2 text-[15px] font-extrabold tracking-tight text-[#26363A] dark:text-white">{reqItem.title}</h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          <h4 className="mt-2 text-[15px] font-extrabold tracking-tight text-[#26363A] dark:text-white truncate">
+                            {reqItem.title}
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                             {reqItem.studentId?.name || 'Student'} · {reqItem.department}{reqItem.batch ? ` · Batch ${reqItem.batch}` : ''}
-                            {reqItem.timeline ? ` · Timeline: ${reqItem.timeline}` : ''}
+                            {reqItem.timeline ? ` · ${reqItem.timeline}` : ''}
                           </p>
                         </div>
-                        <div className="w-full sm:w-auto flex sm:block items-center justify-between gap-2 rounded-2xl bg-gradient-to-br from-[#F4FAF9] to-[#FFF7F3] dark:from-slate-800/90 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 px-3.5 py-2 sm:text-right">
+                        <div className="w-full sm:w-auto flex sm:block items-center justify-between gap-2 rounded-2xl bg-gradient-to-br from-[#F4FAF9] to-[#FFF7F3] dark:from-slate-800/90 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 px-3 py-1.5 sm:text-right">
                           <p className="text-sm font-black tabular-nums text-[#2D6D76] dark:text-[#8DD7CF]">
                             ₹{Number(reqItem.amountNeeded || 0).toLocaleString('en-IN')}
                           </p>
@@ -926,340 +931,31 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
                         </div>
                       </div>
 
-                      {/* MSGI Workflow Progress Stepper */}
-                      <div className="mt-3 rounded-2xl bg-[#F8FBFA] dark:bg-slate-800/60 border border-[#E5EEEC] dark:border-slate-700/80 px-3 py-2.5">
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {stepperSteps.map((step) => (
-                            <div key={step.key} className="flex flex-col items-center text-center">
-                              <div
-                                className={`w-full h-1.5 rounded-full mb-1.5 transition-all ${
-                                  step.closed
-                                    ? 'bg-rose-400'
-                                    : step.done
-                                      ? 'bg-gradient-to-r from-[#387E89] to-[#66C7C0]'
-                                      : step.active
-                                        ? 'bg-gradient-to-r from-[#E88B6B] to-[#F1A78C]'
-                                        : 'bg-slate-200 dark:bg-slate-700'
-                                }`}
-                              />
-                              <span
-                                className={`text-[9.5px] leading-tight font-bold ${
-                                  step.closed
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : step.done
-                                      ? 'text-[#2D6D76] dark:text-[#8DD7CF]'
-                                      : step.active
-                                        ? 'text-[#C86643] dark:text-[#F5B096]'
-                                        : 'text-slate-400 dark:text-slate-500'
-                                }`}
-                              >
-                                {step.label}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="mt-2.5 flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                          <span>
-                            {reqItem.pledgeCount || 0} {reqItem.pledgeCount === 1 ? 'sponsor' : 'sponsors'}
-                          </span>
-                          <span>
-                            ₹{Number(reqItem.remainingAmount ?? Math.max(0, (reqItem.amountNeeded || 0) - (reqItem.committedAmount || 0))).toLocaleString('en-IN')} remaining
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E5EEEC] dark:bg-slate-700">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-[#387E89] via-[#66C7C0] to-[#E88B6B] transition-all duration-500"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+                      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#E5EEEC] dark:bg-slate-800">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#387E89] via-[#66C7C0] to-[#E88B6B] transition-all duration-500"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
 
-                      <p className="mt-2.5 text-xs font-semibold text-[#26363A] dark:text-slate-200">{reqItem.purpose}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line">{reqItem.description}</p>
-
-                      {reqItem.eligibilityCriteria && (
-                        <div className="mt-2 rounded-xl bg-[#F7F8F5] dark:bg-slate-800/70 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
-                          <span className="font-bold text-[#2D6D76] dark:text-[#8DD7CF]">Eligibility &amp; Criteria: </span>
-                          {reqItem.eligibilityCriteria}
-                        </div>
-                      )}
-                      {reqItem.teamMembers && (
-                        <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="font-bold">Team:</span> {reqItem.teamMembers}
-                        </p>
-                      )}
-                      {Array.isArray(reqItem.attachments) && reqItem.attachments.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {reqItem.attachments.map((att, idx) =>
-                            att.type === 'image' && att.url ? (
-                              <a
-                                key={idx}
-                                href={att.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="group relative block w-16 h-16 rounded-xl overflow-hidden border border-[#DCEAE7] dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
-                                title={att.fileName || 'Supporting image'}
-                              >
-                                <img src={att.url} alt={att.fileName || 'Proof'} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
-                              </a>
-                            ) : att.url ? (
-                              <a
-                                key={idx}
-                                href={att.url}
-                                download={att.fileName || 'supporting-document'}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCEAE7] dark:border-slate-700 bg-[#F8FBFA] dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-[#2D6D76] dark:text-[#8DD7CF] hover:bg-[#EAF3F2]"
-                              >
-                                <FileText className="h-3.5 w-3.5" />
-                                <span className="max-w-[140px] truncate">{att.fileName || 'Document'}</span>
-                              </a>
-                            ) : null
-                          )}
-                        </div>
-                      )}
-                      {reqItem.verifiedBy && (
-                        <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-                          <span className="font-bold">Verified by {reqItem.verifiedBy.name}</span>
-                          {reqItem.verifiedBy.department ? ` (${reqItem.verifiedBy.department})` : ''}
-                          {reqItem.verificationNote ? ` — "${reqItem.verificationNote}"` : ''}
-                        </div>
-                      )}
-
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E5EAE7] pt-3 dark:border-slate-800">
-                        {role === 'faculty' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={saving === `aid-chat-${reqItem._id}`}
-                              onClick={() => startAidChat(reqItem._id, reqItem.studentId?._id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#387E89] bg-white px-3 py-1.5 text-xs font-bold text-[#2F6A73] hover:bg-[#EAF3F2] transition-colors"
-                            >
-                              <MessageSquare className="h-3.5 w-3.5" /> Chat with Student
-                            </button>
-                            {reqItem.status === 'pending' && (
-                              <div className="w-full mt-2 space-y-2">
-                                <input
-                                  value={aidVerifyNotes[reqItem._id] || ''}
-                                  onChange={(e) => setAidVerifyNotes((prev) => ({ ...prev, [reqItem._id]: e.target.value }))}
-                                  placeholder="Verification note for alumni sponsors (e.g. Bonafide & project scope verified)..."
-                                  className={fieldClass}
-                                />
-                                <div className="flex flex-wrap gap-2">
-                                  <button
-                                    type="button"
-                                    disabled={saving === `aid-verify-${reqItem._id}`}
-                                    onClick={() => verifyAid(reqItem._id, 'verify')}
-                                    className={buttonClass}
-                                  >
-                                    <ShieldCheck className="h-3.5 w-3.5" /> Verify &amp; Forward to Alumni
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={saving === `aid-verify-${reqItem._id}`}
-                                    onClick={() => verifyAid(reqItem._id, 'decline')}
-                                    className="rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
-                                  >
-                                    Decline
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </>
-                        )}
-
-                        {role === 'alumni' && (
-                          <div className="w-full space-y-3">
-                            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-                              <button
-                                type="button"
-                                disabled={saving === `aid-chat-${reqItem._id}`}
-                                onClick={() => startAidChat(reqItem._id, reqItem.studentId?._id)}
-                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-3 py-2 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#2D6D76] hover:bg-[#EAF3F2] transition-colors"
-                              >
-                                <MessageSquare className="h-3.5 w-3.5 flex-shrink-0" />
-                                <span className="truncate">Chat Student</span>
-                              </button>
-                              {reqItem.verifiedBy?._id && (
-                                <button
-                                  type="button"
-                                  disabled={saving === `aid-chat-${reqItem._id}`}
-                                  onClick={() => startAidChat(reqItem._id, reqItem.verifiedBy._id)}
-                                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DCE6E3] bg-white px-3 py-2 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#26363A] hover:bg-[#F7F8F5] transition-colors"
-                                >
-                                  <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-[#E88B6B]" />
-                                  <span className="truncate">Chat Faculty</span>
-                                </button>
-                              )}
-                            </div>
-
-                            {reqItem.myPledge ? (
-                              <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
-                                <span className="inline-flex items-center gap-1.5 font-bold">
-                                  <BadgeCheck className="h-4 w-4 text-emerald-600" /> You pledged support for this request
-                                </span>
-                              </div>
-                            ) : !reqItem.isFullyPledged && (
-                              <div className="rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-2.5 shadow-sm">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#2D6D76] dark:text-[#8DD7CF]">
-                                    Sponsor Support
-                                  </span>
-                                  {pledgeForm.kind === 'cash' && (reqItem.remainingAmount || reqItem.amountNeeded) > 0 && (
-                                    <div className="flex items-center gap-1">
-                                      {[
-                                        { label: '25%', pctVal: 0.25 },
-                                        { label: '50%', pctVal: 0.5 },
-                                        { label: 'Full', pctVal: 1 },
-                                      ].map((preset) => {
-                                        const rem = Number(reqItem.remainingAmount || reqItem.amountNeeded || 0);
-                                        const amt = Math.max(1, Math.round(rem * preset.pctVal));
-                                        const isChosen = Number(pledgeForm.amount) === amt;
-                                        return (
-                                          <button
-                                            key={preset.label}
-                                            type="button"
-                                            onClick={() =>
-                                              setPledgeForms((prev) => ({
-                                                ...prev,
-                                                [reqItem._id]: { ...pledgeForm, amount: amt },
-                                              }))
-                                            }
-                                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold border transition-colors ${
-                                              isChosen
-                                                ? 'bg-[#387E89] text-white border-[#387E89]'
-                                                : 'bg-white dark:bg-slate-800 text-[#2D6D76] dark:text-slate-300 border-[#DCEAE7] dark:border-slate-700 hover:border-[#387E89]'
-                                            }`}
-                                          >
-                                            {preset.label}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
-
-                                <div className={`grid gap-2 ${pledgeForm.kind === 'cash' ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                                      Support Type
-                                    </label>
-                                    <MsgiSelect
-                                      value={pledgeForm.kind}
-                                      onChange={(val) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, kind: val } }))}
-                                      options={[
-                                        { value: 'cash', label: 'Cash Pledge' },
-                                        { value: 'direct-payment', label: 'Direct Fee Pay' },
-                                        { value: 'voucher', label: 'Grant / Voucher' },
-                                      ]}
-                                    />
-                                  </div>
-                                  {pledgeForm.kind === 'cash' && (
-                                    <div>
-                                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                                        Amount (₹)
-                                      </label>
-                                      <input
-                                        type="number"
-                                        min="1"
-                                        max={reqItem.remainingAmount || reqItem.amountNeeded}
-                                        value={pledgeForm.amount}
-                                        onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, amount: e.target.value } }))}
-                                        placeholder="Enter amount (₹)"
-                                        className={fieldClass}
-                                      />
-                                    </div>
-                                  )}
-                                </div>
-
-                                <input
-                                  value={pledgeForm.message}
-                                  onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, message: e.target.value } }))}
-                                  placeholder={
-                                    pledgeForm.kind === 'cash'
-                                      ? 'Optional note for student & faculty...'
-                                      : 'Describe your direct fee payment or voucher offer...'
-                                  }
-                                  className={fieldClass}
-                                />
-
-                                <MsgiSwipeButton
-                                  onConfirm={() => submitPledge(reqItem)}
-                                  label="Slide to Sponsor & Chat"
-                                  confirmLabel="Release to Sponsor"
-                                  loadingLabel="Recording…"
-                                  loading={saving === `pledge-${reqItem._id}`}
-                                  icon={Coins}
-                                  variant="sponsor"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {role === 'student' && (reqItem.verifiedBy?._id || reqItem.assignedFacultyId?._id) && (
-                          <button
-                            type="button"
-                            disabled={saving === `aid-chat-${reqItem._id}`}
-                            onClick={() => startAidChat(reqItem._id, reqItem.verifiedBy?._id || reqItem.assignedFacultyId?._id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-3.5 py-2 text-xs font-bold text-[#2D6D76] hover:bg-[#EAF3F2] transition-colors"
-                          >
-                            <MessageSquare className="h-3.5 w-3.5" /> Chat with Faculty Verifier
-                          </button>
-                        )}
+                      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate text-slate-500 dark:text-slate-400">
+                          {reqItem.verifiedBy
+                            ? `Verified by ${reqItem.verifiedBy.name}`
+                            : reqItem.myPledge
+                              ? 'You pledged support'
+                              : `${reqItem.pledgeCount || 0} ${reqItem.pledgeCount === 1 ? 'sponsor' : 'sponsors'}`}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-bold text-[#2D6D76] dark:text-[#8DD7CF] flex-shrink-0 group-hover:translate-x-0.5 transition-transform">
+                          {role === 'faculty' && reqItem.status === 'pending'
+                            ? 'Review & Verify'
+                            : role === 'alumni' && !reqItem.myPledge && !reqItem.isFullyPledged
+                              ? 'Sponsor / Chat'
+                              : 'View Details'}
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </span>
                       </div>
-
-                      {role === 'student' && !reqItem.feedbackSubmittedAt && reqItem.status === 'verified' && (
-                        <div className="mt-3 rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#2D6D76] dark:text-[#8DD7CF]">
-                              Post-Chat Feedback
-                            </p>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              Faculty &amp; Alumni coordination
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {['Clear Details', 'Helpful Guidance', 'Fast Verification', 'Smooth Support'].map((sig) => {
-                              const active = selectedAidSignals.includes(sig);
-                              return (
-                                <button
-                                  key={sig}
-                                  type="button"
-                                  onClick={() => toggleFeedbackSignal(`aid-${reqItem._id}`, sig)}
-                                  className={`rounded-full px-3 py-1 text-[10.5px] font-bold border transition-all ${
-                                    active
-                                      ? 'bg-[#387E89] text-white border-[#387E89] shadow-sm scale-[1.02]'
-                                      : 'bg-white dark:bg-slate-800 text-[#4B6165] dark:text-slate-300 border-[#DCE5E1] dark:border-slate-700 hover:border-[#66C7C0]'
-                                  }`}
-                                >
-                                  {sig}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <div className="flex gap-2">
-                            <input
-                              value={feedbackNotes[`aid-${reqItem._id}`] || ''}
-                              onChange={(e) => setFeedbackNotes((prev) => ({ ...prev, [`aid-${reqItem._id}`]: e.target.value }))}
-                              placeholder="Optional note on verification & support..."
-                              className={`${fieldClass} py-2 text-xs`}
-                            />
-                            <button
-                              type="button"
-                              disabled={saving === `aid-feedback-${reqItem._id}`}
-                              onClick={() => submitAidFeedback(reqItem._id)}
-                              className={`${buttonClass} px-4 py-2 whitespace-nowrap`}
-                            >
-                              Send
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {reqItem.feedbackSubmittedAt && (
-                        <p className="mt-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                          Feedback saved{reqItem.feedbackNote ? `: "${reqItem.feedbackNote}"` : '.'}
-                        </p>
-                      )}
-                    </article>
+                    </button>
                   );
                 })}
               </div>
@@ -1912,6 +1608,453 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
       )}
     </div>
   );
+
+  const activeAidItem = (data.aid || []).find((item) => item._id === selectedAidId) || null;
+  const aidDetailModal = activeAidItem && (() => {
+    const reqItem = activeAidItem;
+    const pct = Math.min(100, Math.round(((reqItem.committedAmount || 0) / Math.max(1, reqItem.amountNeeded)) * 100));
+    const pledgeForm = pledgeForms[reqItem._id] || { kind: 'cash', amount: reqItem.remainingAmount || reqItem.amountNeeded, message: '' };
+    const selectedAidSignals = feedbackSelections[`aid-${reqItem._id}`] || [];
+    const isClosed = reqItem.status === 'closed';
+    const isVerified = reqItem.status === 'verified';
+    const hasPledges = (reqItem.committedAmount || 0) > 0 || (reqItem.pledgeCount || 0) > 0;
+    const isFullyFunded = !!reqItem.isFullyPledged || pct >= 100;
+    const statusTone = isVerified
+      ? 'bg-[#EAF6F4] text-[#2D6D76] border-[#BBE2DC] dark:bg-[#387E89]/20 dark:text-[#8DD7CF] dark:border-[#387E89]/40'
+      : isClosed
+        ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50'
+        : 'bg-[#FFF5EE] text-[#B85B38] border-[#F6D3C3] dark:bg-[#E88B6B]/15 dark:text-[#F5B096] dark:border-[#E88B6B]/30';
+    const statusLabel = isClosed
+      ? 'Closed by Faculty'
+      : isFullyFunded
+        ? 'Fully Pledged'
+        : isVerified
+          ? 'Faculty Verified · Open to Alumni'
+          : 'Awaiting Faculty Verification';
+
+    const stepperSteps = [
+      { key: 'submitted', label: 'Submitted', done: true, active: false },
+      {
+        key: 'review',
+        label: isClosed ? 'Declined' : 'Faculty Review',
+        done: isVerified,
+        active: !isVerified && !isClosed,
+        closed: isClosed,
+      },
+      {
+        key: 'open',
+        label: 'Alumni Open',
+        done: isVerified && hasPledges,
+        active: isVerified && !hasPledges,
+      },
+      {
+        key: 'funded',
+        label: isFullyFunded ? 'Funded' : 'Pledging',
+        done: isFullyFunded,
+        active: isVerified && hasPledges && !isFullyFunded,
+      },
+    ];
+
+    return createPortal(
+      <div
+        className="fixed inset-0 z-[128] flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn"
+        onClick={() => setSelectedAidId(null)}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="aid-detail-modal-title"
+          className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#E5EAE7] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden animate-slideUp"
+        >
+          <div className="h-1 w-full bg-gradient-to-r from-[#66C7C0] via-[#387E89] to-[#E88B6B]" />
+          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-[#E5EAE7] dark:border-slate-800">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-[#EAF3F2] dark:bg-[#387E89]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#2D6D76] dark:text-[#8DD7CF]">
+                  {reqItem.category.replace('-', ' ')}
+                </span>
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusTone}`}>
+                  {!isClosed && (
+                    <span className={`w-1.5 h-1.5 rounded-full ${isVerified ? 'bg-[#387E89] animate-pulse' : 'bg-[#E88B6B] animate-pulse'}`} />
+                  )}
+                  {statusLabel}
+                </span>
+              </div>
+              <h2 id="aid-detail-modal-title" className="mt-1.5 text-base font-extrabold tracking-tight text-[#26363A] dark:text-white leading-snug">
+                {reqItem.title}
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {reqItem.studentId?.name || 'Student'} · {reqItem.department}{reqItem.batch ? ` · Batch ${reqItem.batch}` : ''}
+                {reqItem.timeline ? ` · Timeline: ${reqItem.timeline}` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedAidId(null)}
+              aria-label="Close funding details"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex-shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div data-lenis-prevent className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-gradient-to-br from-[#F4FAF9] to-[#FFF7F3] dark:from-slate-800/90 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 px-4 py-2.5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Requested Amount</p>
+                <p className="text-lg font-black tabular-nums text-[#2D6D76] dark:text-[#8DD7CF]">
+                  ₹{Number(reqItem.amountNeeded || 0).toLocaleString('en-IN')}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] font-bold text-[#26363A] dark:text-white tabular-nums">
+                  ₹{Number(reqItem.committedAmount || 0).toLocaleString('en-IN')} pledged ({pct}%)
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  ₹{Number(reqItem.remainingAmount ?? Math.max(0, (reqItem.amountNeeded || 0) - (reqItem.committedAmount || 0))).toLocaleString('en-IN')} remaining
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#F8FBFA] dark:bg-slate-800/60 border border-[#E5EEEC] dark:border-slate-700/80 px-3.5 py-2.5">
+              <div className="grid grid-cols-4 gap-1.5">
+                {stepperSteps.map((step) => (
+                  <div key={step.key} className="flex flex-col items-center text-center">
+                    <div
+                      className={`w-full h-1.5 rounded-full mb-1.5 transition-all ${
+                        step.closed
+                          ? 'bg-rose-400'
+                          : step.done
+                            ? 'bg-gradient-to-r from-[#387E89] to-[#66C7C0]'
+                            : step.active
+                              ? 'bg-gradient-to-r from-[#E88B6B] to-[#F1A78C]'
+                              : 'bg-slate-200 dark:bg-slate-700'
+                      }`}
+                    />
+                    <span
+                      className={`text-[9.5px] leading-tight font-bold ${
+                        step.closed
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : step.done
+                            ? 'text-[#2D6D76] dark:text-[#8DD7CF]'
+                            : step.active
+                              ? 'text-[#C86643] dark:text-[#F5B096]'
+                              : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {step.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E5EEEC] dark:bg-slate-700">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#387E89] via-[#66C7C0] to-[#E88B6B] transition-all duration-500"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#F8FBFA] dark:bg-slate-800/50 border border-[#E5EEEC] dark:border-slate-700/70 p-3 space-y-1">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#387E89]">Purpose &amp; Breakdown</p>
+              <p className="text-xs font-bold text-[#26363A] dark:text-slate-100">{reqItem.purpose}</p>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line">{reqItem.description}</p>
+            </div>
+
+            {reqItem.eligibilityCriteria && (
+              <div className="rounded-xl bg-[#F7F8F5] dark:bg-slate-800/70 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                <span className="font-bold text-[#2D6D76] dark:text-[#8DD7CF]">Eligibility &amp; Criteria: </span>
+                {reqItem.eligibilityCriteria}
+              </div>
+            )}
+            {reqItem.teamMembers && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="font-bold">Team:</span> {reqItem.teamMembers}
+              </p>
+            )}
+            {Array.isArray(reqItem.attachments) && reqItem.attachments.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {reqItem.attachments.map((att, idx) =>
+                  att.type === 'image' && att.url ? (
+                    <a
+                      key={idx}
+                      href={att.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group relative block w-16 h-16 rounded-xl overflow-hidden border border-[#DCEAE7] dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                      title={att.fileName || 'Supporting image'}
+                    >
+                      <img src={att.url} alt={att.fileName || 'Proof'} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                    </a>
+                  ) : att.url ? (
+                    <a
+                      key={idx}
+                      href={att.url}
+                      download={att.fileName || 'supporting-document'}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCEAE7] dark:border-slate-700 bg-[#F8FBFA] dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-[#2D6D76] dark:text-[#8DD7CF] hover:bg-[#EAF3F2]"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span className="max-w-[140px] truncate">{att.fileName || 'Document'}</span>
+                    </a>
+                  ) : null
+                )}
+              </div>
+            )}
+            {reqItem.verifiedBy && (
+              <div className="flex items-start gap-2 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 to-[#EAF6F4] px-3 py-2 text-[11px] text-emerald-800 dark:border-emerald-900 dark:from-emerald-950/35 dark:to-slate-800/60 dark:text-emerald-200">
+                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <span className="font-bold">Verified by {reqItem.verifiedBy.name}</span>
+                  {reqItem.verifiedBy.department ? ` (${reqItem.verifiedBy.department})` : ''}
+                  {reqItem.verificationNote ? ` — "${reqItem.verificationNote}"` : ''}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#E5EAE7] pt-3 dark:border-slate-800">
+              {role === 'faculty' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={saving === `aid-chat-${reqItem._id}`}
+                    onClick={() => startAidChat(reqItem._id, reqItem.studentId?._id)}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-3.5 py-2 text-xs font-bold text-[#2D6D76] hover:bg-[#EAF3F2] transition-colors"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" /> Chat with Student
+                  </button>
+                  {reqItem.status === 'pending' && (
+                    <div className="w-full mt-1 space-y-2.5">
+                      <input
+                        value={aidVerifyNotes[reqItem._id] || ''}
+                        onChange={(e) => setAidVerifyNotes((prev) => ({ ...prev, [reqItem._id]: e.target.value }))}
+                        placeholder="Verification note for alumni sponsors (e.g. Bonafide & scope verified)..."
+                        className={fieldClass}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={saving === `aid-verify-${reqItem._id}`}
+                          onClick={() => verifyAid(reqItem._id, 'verify')}
+                          className={buttonClass}
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" /> Verify &amp; Forward to Alumni
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving === `aid-verify-${reqItem._id}`}
+                          onClick={() => verifyAid(reqItem._id, 'decline')}
+                          className="rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {role === 'alumni' && (
+                <div className="w-full space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={saving === `aid-chat-${reqItem._id}`}
+                      onClick={() => startAidChat(reqItem._id, reqItem.studentId?._id)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-3 py-2 text-xs font-bold text-[#2D6D76] hover:bg-[#EAF3F2] transition-colors"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 flex-shrink-0" />
+                      <span className="truncate">Chat Student</span>
+                    </button>
+                    {reqItem.verifiedBy?._id && (
+                      <button
+                        type="button"
+                        disabled={saving === `aid-chat-${reqItem._id}`}
+                        onClick={() => startAidChat(reqItem._id, reqItem.verifiedBy._id)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DCE6E3] bg-white px-3 py-2 text-xs font-bold text-[#26363A] hover:bg-[#F7F8F5] transition-colors"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-[#E88B6B]" />
+                        <span className="truncate">Chat Faculty</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {reqItem.myPledge ? (
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <BadgeCheck className="h-4 w-4 text-emerald-600" /> You pledged support for this request
+                      </span>
+                    </div>
+                  ) : !reqItem.isFullyPledged && (
+                    <div className="rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-2.5 shadow-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#2D6D76] dark:text-[#8DD7CF]">
+                          Sponsor Support
+                        </span>
+                        {pledgeForm.kind === 'cash' && (reqItem.remainingAmount || reqItem.amountNeeded) > 0 && (
+                          <div className="flex items-center gap-1">
+                            {[
+                              { label: '25%', pctVal: 0.25 },
+                              { label: '50%', pctVal: 0.5 },
+                              { label: 'Full', pctVal: 1 },
+                            ].map((preset) => {
+                              const rem = Number(reqItem.remainingAmount || reqItem.amountNeeded || 0);
+                              const amt = Math.max(1, Math.round(rem * preset.pctVal));
+                              const isChosen = Number(pledgeForm.amount) === amt;
+                              return (
+                                <button
+                                  key={preset.label}
+                                  type="button"
+                                  onClick={() =>
+                                    setPledgeForms((prev) => ({
+                                      ...prev,
+                                      [reqItem._id]: { ...pledgeForm, amount: amt },
+                                    }))
+                                  }
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold border transition-colors ${
+                                    isChosen
+                                      ? 'bg-[#387E89] text-white border-[#387E89]'
+                                      : 'bg-white dark:bg-slate-800 text-[#2D6D76] dark:text-slate-300 border-[#DCEAE7] dark:border-slate-700 hover:border-[#387E89]'
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className={`grid gap-2 ${pledgeForm.kind === 'cash' ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                            Support Type
+                          </label>
+                          <MsgiSelect
+                            value={pledgeForm.kind}
+                            onChange={(val) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, kind: val } }))}
+                            options={[
+                              { value: 'cash', label: 'Cash Pledge' },
+                              { value: 'direct-payment', label: 'Direct Fee Pay' },
+                              { value: 'voucher', label: 'Grant / Voucher' },
+                            ]}
+                          />
+                        </div>
+                        {pledgeForm.kind === 'cash' && (
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                              Amount (₹)
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              max={reqItem.remainingAmount || reqItem.amountNeeded}
+                              value={pledgeForm.amount}
+                              onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, amount: e.target.value } }))}
+                              placeholder="Enter amount (₹)"
+                              className={fieldClass}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <input
+                        value={pledgeForm.message}
+                        onChange={(e) => setPledgeForms((prev) => ({ ...prev, [reqItem._id]: { ...pledgeForm, message: e.target.value } }))}
+                        placeholder={
+                          pledgeForm.kind === 'cash'
+                            ? 'Optional note for student & faculty...'
+                            : 'Describe your direct fee payment or voucher offer...'
+                        }
+                        className={fieldClass}
+                      />
+
+                      <MsgiSwipeButton
+                        onConfirm={() => submitPledge(reqItem)}
+                        label="Slide to Sponsor & Chat"
+                        confirmLabel="Release to Sponsor"
+                        loadingLabel="Recording…"
+                        loading={saving === `pledge-${reqItem._id}`}
+                        icon={Coins}
+                        variant="sponsor"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {role === 'student' && (reqItem.verifiedBy?._id || reqItem.assignedFacultyId?._id) && (
+                <button
+                  type="button"
+                  disabled={saving === `aid-chat-${reqItem._id}`}
+                  onClick={() => startAidChat(reqItem._id, reqItem.verifiedBy?._id || reqItem.assignedFacultyId?._id)}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#387E89]/40 bg-[#F4FAF9] px-4 py-2 text-xs font-bold text-[#2D6D76] shadow-sm hover:bg-[#EAF3F2] transition-colors"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <span>Chat with Faculty Verifier</span>
+                  <ArrowRight className="h-3.5 w-3.5 opacity-75" />
+                </button>
+              )}
+            </div>
+
+            {role === 'student' && !reqItem.feedbackSubmittedAt && reqItem.status === 'verified' && (
+              <div className="rounded-2xl bg-gradient-to-br from-[#F4FAF9] via-white to-[#FFF7F3] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/70 border border-[#DCEAE7] dark:border-slate-700 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#2D6D76] dark:text-[#8DD7CF]">
+                    Post-Chat Feedback
+                  </p>
+                  <span className="text-[10px] font-semibold text-slate-400">
+                    Faculty &amp; Alumni coordination
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Clear Details', 'Helpful Guidance', 'Fast Verification', 'Smooth Support'].map((sig) => {
+                    const active = selectedAidSignals.includes(sig);
+                    return (
+                      <button
+                        key={sig}
+                        type="button"
+                        onClick={() => toggleFeedbackSignal(`aid-${reqItem._id}`, sig)}
+                        className={`rounded-full px-3 py-1 text-[10.5px] font-bold border transition-all ${
+                          active
+                            ? 'bg-[#387E89] text-white border-[#387E89] shadow-sm scale-[1.02]'
+                            : 'bg-white dark:bg-slate-800 text-[#4B6165] dark:text-slate-300 border-[#DCE5E1] dark:border-slate-700 hover:border-[#66C7C0]'
+                        }`}
+                      >
+                        {sig}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={feedbackNotes[`aid-${reqItem._id}`] || ''}
+                    onChange={(e) => setFeedbackNotes((prev) => ({ ...prev, [`aid-${reqItem._id}`]: e.target.value }))}
+                    placeholder="Optional note on verification & support..."
+                    className={`${fieldClass} py-2 text-xs`}
+                  />
+                  <button
+                    type="button"
+                    disabled={saving === `aid-feedback-${reqItem._id}`}
+                    onClick={() => submitAidFeedback(reqItem._id)}
+                    className={`${buttonClass} px-4 py-2 whitespace-nowrap`}
+                  >
+                    Send
+                  </button>
+                </div>
+              </div>
+            )}
+            {reqItem.feedbackSubmittedAt && (
+              <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                Feedback saved{reqItem.feedbackNote ? `: "${reqItem.feedbackNote}"` : '.'}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  })();
 
   const aidStepModal = aidModalOpen && role === 'student' && createPortal(
     <div
@@ -2867,6 +3010,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
           </div>,
           document.body
         )}
+        {aidDetailModal}
         {aidStepModal}
         {endorseStepModal}
         {mentorBookModal}
@@ -2895,6 +3039,7 @@ export default function CampusWorkspaces({ user, embedded = false, refreshKey = 
         </button>
       </div>
       {workspaceBody}
+      {aidDetailModal}
       {aidStepModal}
       {endorseStepModal}
       {mentorBookModal}
